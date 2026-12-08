@@ -60,7 +60,7 @@ export default function BeverageManagement({ maquis, products, staff, onRefresh,
     if (!options.some(p => p.id === deliveryForm.packaging_id)) {
       setDeliveryForm(f => ({...f,packaging_id:options[0]?.id || ""}));
     }
-  }, [deliveryForm.product_id, packagings]);
+  }, [deliveryForm.product_id, deliveryForm.supplier_id, packagings]);
 
   useEffect(() => {
     const active = promotions.find(p => p.product_id === promotionForm.product_id && p.active);
@@ -301,7 +301,7 @@ export default function BeverageManagement({ maquis, products, staff, onRefresh,
           <label className="field"><span>Nom du conditionnement</span><input value={packagingForm.name} onChange={e=>setPackagingForm(f=>({...f,name:e.target.value}))} placeholder="Ex. Casier, carton, pack" required/></label>
           <label className="field"><span>Nombre d'unités par conditionnement</span><input type="number" min="1" step="1" value={packagingForm.units_per_package} onChange={e=>setPackagingForm(f=>({...f,units_per_package:e.target.value}))} required/></label>
           <label className="field"><span>Prix de vente du conditionnement (FCFA, facultatif)</span><input type="number" min="1" step="1" value={packagingForm.sale_price} onChange={e=>setPackagingForm(f=>({...f,sale_price:e.target.value}))} placeholder="Vide = prix unitaire × quantité"/><small className="form-hint">Vous pouvez fixer un prix spécial pour le casier ou le carton. Sinon, le logiciel calcule le prix avec le tarif à l'unité.</small></label>
-          <div className="row"><button className="btn primary" disabled={saving||!packagingForm.product_id}>{packagingForm.id?"Enregistrer les modifications":"Ajouter le conditionnement"}</button>{packagingForm.id&&<button type="button" className="btn outline" onClick={()=>setPackagingForm({id:"",product_id:"",name:"",units_per_package:"12",sale_price:""})}>Annuler</button>}</div>
+          <div className="row"><button className="btn primary" disabled={saving||!packagingForm.product_id}>{packagingForm.id?"Enregistrer les modifications":"Ajouter le conditionnement"}</button>{packagingForm.id&&<button type="button" className="btn outline" onClick={()=>setPackagingForm({id:"",product_id:"",supplier_id:"",name:"",units_per_package:"12",sale_price:""})}>Annuler</button>}</div>
         </form>
         <div className="simple-list">{packagings.map(pk=>{const p=products.find(x=>x.id===pk.product_id);return <div className="simple-row" key={pk.id}><div className="recent-info"><b>{p?.name||"Produit"} · {pk.name}</b><small>{pk.units_per_package} unités par {pk.name}{pk.supplier_id?" · "+(suppliers.find(s=>s.id===pk.supplier_id)?.name||"Dépôt spécifique"):" · Tous fournisseurs"}{pk.sale_price? " · Vente : "+money(pk.sale_price):" · Prix calculé à l'unité"}</small></div><div className="row"><button className="btn outline" onClick={()=>setPackagingForm({id:pk.id,product_id:pk.product_id,supplier_id:pk.supplier_id||"",name:pk.name,units_per_package:String(pk.units_per_package),sale_price:pk.sale_price?String(pk.sale_price):""})}>Modifier</button><button className="btn outline" onClick={()=>togglePackaging(pk)} disabled={saving}>{pk.active?"Désactiver":"Réactiver"}</button></div></div>})}</div>
       </section>
