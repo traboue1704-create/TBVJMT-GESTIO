@@ -41,7 +41,7 @@ begin
   if not exists (select 1 from pg_constraint where conname='stock_movements_unit_cost_whole_fcfa') then
     alter table public.stock_movements add constraint stock_movements_unit_cost_whole_fcfa check (unit_cost = trunc(unit_cost));
   end if;
-end $$;
+end $body$;
 
 create or replace function public.validate_product_quantities()
 returns trigger
