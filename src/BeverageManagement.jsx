@@ -5,6 +5,17 @@ import { supabase } from "./lib/supabase";
 const money = value => new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 }).format(Number(value || 0)) + " F";
 const dateLabel = value => value ? new Intl.DateTimeFormat("fr-FR", { day:"2-digit", month:"short", year:"numeric" }).format(new Date(value)) : "—";
 
+async function fetchAllPages(queryFactory, pageSize=1000) {
+  const rows=[];
+  for(let from=0;;from+=pageSize) {
+    const {data,error}=await queryFactory().range(from,from+pageSize-1);
+    if(error) throw error;
+    const page=data||[];
+    rows.push(...page);
+    if(page.length<pageSize) return rows;
+  }
+}
+
 export default function BeverageManagement({ maquis, products, staff, onRefresh, onNotify }) {
   const [tab, setTab] = useState("overview");
   const [loading, setLoading] = useState(true);
@@ -17,6 +28,8 @@ export default function BeverageManagement({ maquis, products, staff, onRefresh,
   const [returns, setReturns] = useState([]);
   const [depositMovements, setDepositMovements] = useState([]);
   const [promotions, setPromotions] = useState([]);
+  const [deliveriesVisible, setDeliveriesVisible] = useState(20);
+  const [returnsVisible, setReturnsVisible] = useState(20);
   const [supplierForm, setSupplierForm] = useState({id:"",name:"",phone:"",address:"",notes:""});
   const [packagingForm, setPackagingForm] = useState({product_id:"",name:"",units_per_package:"12",sale_price:""});
   const [beverageForm, setBeverageForm] = useState({product_id:"",unit:"bouteille",container_type:"returnable"});
@@ -67,16 +80,15 @@ export default function BeverageManagement({ maquis, products, staff, onRefresh,
     setLoading(true);
     try {
       const [pk, su, de, di, ba, re, dm, pr] = await Promise.all([
-        supabase.from("product_packagings").select("*").eq("maquis_id",maquis.id).order("created_at",{ascending:false}),
-        supabase.from("suppliers").select("*").eq("maquis_id",maquis.id).order("name"),
-        supabase.from("supplier_deliveries").select("*").eq("maquis_id",maquis.id).order("delivery_date",{ascending:false}).order("created_at",{ascending:false}).limit(100),
-        supabase.from("supplier_delivery_items").select("*").eq("maquis_id",maquis.id).order("created_at",{ascending:false}).limit(200),
-        supabase.from("beverage_container_balances").select("*").eq("maquis_id",maquis.id),
-        supabase.from("supplier_container_returns").select("*").eq("maquis_id",maquis.id).order("return_date",{ascending:false}).limit(100),
-        supabase.from("supplier_deposit_movements").select("*").eq("maquis_id",maquis.id).order("created_at",{ascending:false}).limit(200),
-        supabase.from("product_promotions").select("*").eq("maquis_id",maquis.id).order("created_at",{ascending:false})
+        fetchAllPages(()=>supabase.from("product_packagings").select("*").eq("maquis_id",maquis.id).order("created_at",{ascending:false}).order("id",{ascending:false})),
+        fetchAllPages(()=>supabase.from("suppliers").select("*").eq("maquis_id",maquis.id).order("name").order("id")),
+        fetchAllPages(()=>supabase.from("supplier_deliveries").select("*").eq("maquis_id",maquis.id).order("delivery_date",{ascending:false}).order("created_at",{ascending:false}).order("id",{ascending:false})),
+        fetchAllPages(()=>supabase.from("supplier_delivery_items").select("*").eq("maquis_id",maquis.id).order("created_at",{ascending:false}).order("id",{ascending:false})),
+        fetchAllPages(()=>supabase.from("beverage_container_balances").select("*").eq("maquis_id",maquis.id).order("product_id")),
+        fetchAllPages(()=>supabase.from("supplier_container_returns").select("*").eq("maquis_id",maquis.id).order("return_date",{ascending:false}).order("created_at",{ascending:false}).order("id",{ascending:false})),
+        fetchAllPages(()=>supabase.from("supplier_deposit_movements").select("*").eq("maquis_id",maquis.id).order("created_at",{ascending:false}).order("id",{ascending:false})),
+        fetchAllPages(()=>supabase.from("product_promotions").select("*").eq("maquis_id",maquis.id).order("created_at",{ascending:false}).order("id",{ascending:false}))
       ]);
-      for (const result of [pk,su,de,di,ba,re,dm,pr]) if (result.error) throw result.error;
       setPackagings(pk.data || []);
       setSuppliers(su.data || []);
       setDeliveries(de.data || []);
