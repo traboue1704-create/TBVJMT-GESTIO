@@ -11,6 +11,9 @@ end $body$;
 
 do $body$
 begin
+  if not exists (select 1 from pg_constraint where conname='products_sale_price_positive') then
+    alter table public.products add constraint products_sale_price_positive check (sale_price > 0);
+  end if;
   if not exists (select 1 from pg_constraint where conname='products_sale_price_whole_fcfa') then
     alter table public.products add constraint products_sale_price_whole_fcfa check (sale_price = trunc(sale_price));
   end if;
