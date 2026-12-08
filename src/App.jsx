@@ -244,7 +244,8 @@ export default function App() {
 
   const isOwner = !staff;
   const allowedNav = nav.filter(n => {
-    if (n.id==="expenses" || n.id==="staff" || n.id==="reports") return isOwner || staff?.role==="manager";
+    if (n.id==="staff") return isOwner;
+    if (n.id==="expenses" || n.id==="reports") return isOwner || staff?.role==="manager";
     if (n.id==="stock" || n.id==="products" || n.id==="categories") return isOwner || ["manager","stock_manager"].includes(staff?.role);
     if (n.id==="payments") return isOwner || ["manager","cashier"].includes(staff?.role);
     return true;
