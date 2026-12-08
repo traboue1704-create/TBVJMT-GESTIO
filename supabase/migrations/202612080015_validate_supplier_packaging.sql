@@ -1,5 +1,5 @@
 -- Vérifier que le dépôt choisi propose bien le conditionnement sélectionné.
-create function public.save_beverage_delivery(
+create or replace function public.save_beverage_delivery(
   p_maquis_id uuid, p_supplier_id uuid, p_delivery_date date, p_reference text,
   p_notes text, p_product_id uuid, p_packaging_id uuid, p_package_quantity numeric,
   p_purchase_total numeric, p_deposit_paid numeric default 0,
