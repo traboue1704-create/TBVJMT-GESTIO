@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
   Activity, Archive, ArrowDownRight, ArrowUpRight, BarChart3, Bell,
-  Boxes, Check, ChevronDown, CircleDollarSign, ClipboardList, Clock3,
+  Boxes, Check, ChevronDown, CircleDollarSign, ClipboardList, Clock3, Mail,
   Coffee, CreditCard, LayoutDashboard, LogOut, Menu, Package, Plus,
   Search, Settings, ShoppingBag, SlidersHorizontal, Table2, Tag,
   Trash2, TrendingUp, Users, Utensils, X, Edit3
@@ -39,7 +39,7 @@ function AuthScreen() {
         const { error } = await supabase.auth.signUp({
           email: form.email.trim(),
           password: form.password,
-          options: { data: {
+          options: { emailRedirectTo: window.location.href, data: {
             business_name: form.business_name.trim(),
             owner_name: form.owner_name.trim(),
             phone: form.phone.trim(),
@@ -74,6 +74,7 @@ function AuthScreen() {
         <span className="eyebrow">{mode === "login" ? "BON RETOUR" : "BIENVENUE"}</span>
         <h2>{mode === "login" ? "Connectez-vous" : "Créez votre espace"}</h2>
         <p className="muted">{mode === "login" ? "Accédez à votre espace de gestion." : "Inscrivez votre maquis pour démarrer votre essai."}</p>
+        {new URLSearchParams(window.location.search).has("invite") && <div className="alert success">Invitation détectée. Utilisez l'adresse e-mail qui a reçu cette invitation. Après inscription, vérifiez votre boîte mail pour activer votre accès.</div>}
         {error && <div className="alert error">{error}</div>}
         {notice && <div className="alert success">{notice}</div>}
         <form onSubmit={submit} className="form-stack">
@@ -103,6 +104,10 @@ export default function App() {
   const [authLoading, setAuthLoading] = useState(true);
   const [maquis, setMaquis] = useState(null);
   const [staff, setStaff] = useState(null);
+  const [staffMembers, setStaffMembers] = useState([]);
+  const [staffInvitations, setStaffInvitations] = useState([]);
+  const [inviteForm, setInviteForm] = useState({email:"",full_name:"",role:"server"});
+  const [inviteLink, setInviteLink] = useState("");
   const [page, setPage] = useState("overview");
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -129,12 +134,21 @@ export default function App() {
     return ()=>subscription.unsubscribe();
   }, []);
 
-  useEffect(() => { if (session?.user) loadWorkspace(); else {setMaquis(null);setStaff(null);} }, [session?.user?.id]);
+  useEffect(() => { if (session?.user) loadWorkspace(); else {setMaquis(null);setStaff(null);setStaffMembers([]);setStaffInvitations([]);} }, [session?.user?.id, session?.user?.email_confirmed_at]);
 
   async function loadWorkspace() {
     setLoading(true);
     try {
       const uid = session.user.id;
+      const inviteToken = new URLSearchParams(window.location.search).get("invite");
+      if (inviteToken) {
+        const {error: inviteError} = await supabase.rpc("accept_staff_invitation", {p_token:inviteToken});
+        if (inviteError) throw inviteError;
+        const cleanUrl = new URL(window.location.href);
+        cleanUrl.searchParams.delete("invite");
+        window.history.replaceState({}, "", cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
+        notify("Invitation acceptée. Bienvenue dans l'équipe !");
+      }
       let {data: owned, error: ownerErr} = await supabase.from("maquis").select("*").eq("owner_user_id",uid).maybeSingle();
       if (ownerErr) throw ownerErr;
       let member = null;
@@ -151,8 +165,64 @@ export default function App() {
       if (!owned) throw new Error("Aucun maquis associé à ce compte. Si vous êtes employé, vérifiez que votre invitation a été acceptée.");
       setMaquis(owned); setStaff(member);
       await loadData(owned.id);
+      if (!member) await loadStaffData(owned.id);
+      else { setStaffMembers([]); setStaffInvitations([]); }
     } catch(e) { notify(e.message || "Impossible de charger votre espace."); }
     finally { setLoading(false); }
+  }
+
+  async function loadStaffData(id=maquis?.id) {
+    if (!id) return;
+    const [members, invitations] = await Promise.all([
+      supabase.from("staff_members").select("id,user_id,full_name,role,active,created_at").eq("maquis_id",id).order("created_at",{ascending:false}),
+      supabase.from("staff_invitations").select("id,email,full_name,role,status,expires_at,created_at").eq("maquis_id",id).order("created_at",{ascending:false})
+    ]);
+    if (members.error) throw members.error;
+    if (invitations.error) throw invitations.error;
+    setStaffMembers(members.data||[]);
+    setStaffInvitations(invitations.data||[]);
+  }
+
+  async function createStaffInvitation(e) {
+    e.preventDefault();
+    const email=inviteForm.email.trim().toLowerCase();
+    const fullName=inviteForm.full_name.trim();
+    if (!email || !fullName) return notify("Renseignez le nom et l'adresse e-mail.");
+    try {
+      const {data,error}=await supabase.rpc("create_staff_invitation",{
+        p_maquis_id:maquis.id,p_email:email,p_full_name:fullName,p_role:inviteForm.role
+      });
+      if(error) throw error;
+      const invitation=Array.isArray(data)?data[0]:data;
+      if(!invitation?.invitation_token) throw new Error("L'invitation a été créée, mais le lien n'a pas pu être récupéré.");
+      const url=new URL(window.location.href);
+      url.searchParams.set("invite",invitation.invitation_token);
+      setInviteLink(url.toString());
+      setInviteForm({email:"",full_name:"",role:"server"});
+      await loadStaffData();
+      notify("Invitation créée. Partagez le lien avec l'employé.");
+    } catch(error) { notify(error.message||"Impossible de créer l'invitation."); }
+  }
+
+  async function copyInviteLink() {
+    if (!inviteLink) return;
+    try { await navigator.clipboard.writeText(inviteLink); notify("Lien copié. Vous pouvez l'envoyer par WhatsApp."); }
+    catch { notify("Copie impossible sur cet appareil. Sélectionnez le lien pour le copier."); }
+  }
+
+  async function toggleStaffMember(person) {
+    const nextActive=!person.active;
+    if(!window.confirm((nextActive?"Réactiver":"Désactiver")+" l'accès de "+person.full_name+" ?")) return;
+    const {error}=await supabase.from("staff_members").update({active:nextActive}).eq("id",person.id).eq("maquis_id",maquis.id);
+    if(error) notify(error.message);
+    else { notify(nextActive?"Accès réactivé.":"Accès désactivé."); await loadStaffData(); }
+  }
+
+  async function revokeStaffInvitation(invitation) {
+    if(!window.confirm("Annuler l'invitation envoyée à "+invitation.email+" ?")) return;
+    const {error}=await supabase.from("staff_invitations").update({status:"revoked"}).eq("id",invitation.id).eq("maquis_id",maquis.id);
+    if(error) notify(error.message);
+    else { notify("Invitation annulée."); await loadStaffData(); }
   }
 
   async function loadData(id=maquis?.id) {
@@ -312,7 +382,16 @@ export default function App() {
         {page==="payments"&&<section className="section-card"><div className="section-head"><div><h2>Paiements reçus</h2><p>Enregistrez les règlements et consultez l'historique.</p></div><button className="btn primary" onClick={()=>setModal("payment")}><Plus size={17}/> Enregistrer un paiement</button></div>{payments.length===0?<Empty icon={CreditCard} title="Aucun paiement" text="Les paiements enregistrés apparaîtront ici."/>:<div className="simple-list">{payments.map(p=>{const order=orders.find(o=>o.id===p.order_id);return <div className="simple-row" key={p.id}><div className="recent-icon"><CreditCard size={17}/></div><div className="recent-info"><b>Commande #{order?.order_number||String(p.order_id).slice(0,8)}</b><small>{({cash:"Espèces",mobile_money:"Mobile Money",card:"Carte bancaire",bank_transfer:"Virement",other:"Autre"}[p.payment_method]||p.payment_method)} · {dateLabel(p.paid_at)}</small></div><div className="recent-right"><b>{money(p.amount)}</b><small>{p.reference||"Sans référence"}</small></div></div>})}</div>}</section>}
         {page==="stock"&&<section className="section-card"><div className="section-head"><div><h2>État du stock</h2><p>Surveillez les quantités disponibles et les seuils d'alerte.</p></div><span className="soft-badge">{lowStock.length} alerte(s)</span></div><ProductTable products={products.filter(p=>p.track_stock)} categories={categories} stockOnly/></section>}
         {page==="expenses"&&<section className="section-card"><div className="section-head"><div><h2>Dépenses</h2><p>Enregistrez les sorties d'argent de votre maquis.</p></div><button className="btn primary" onClick={()=>setModal("expense")}><Plus size={17}/> Ajouter une dépense</button></div>{expenses.length===0?<Empty icon={CircleDollarSign} title="Aucune dépense" text="Ajoutez vos achats et autres dépenses pour suivre vos sorties."/>:<div className="simple-list">{expenses.map(x=><div className="simple-row" key={x.id}><div className="recent-icon"><CircleDollarSign size={17}/></div><div className="recent-info"><b>{x.title}</b><small>{x.category} · {dateLabel(x.expense_date)}</small></div><div className="recent-right"><b>{money(x.amount)}</b><button className="icon-btn danger" onClick={()=>deleteExpense(x)} title="Supprimer"><Trash2 size={15}/></button></div></div>)}</div>}</section>}
-        {page==="staff"&&<Empty icon={Users} title="Gestion de l'équipe" text="L'espace de gestion des invitations et des rôles sera ajouté à cette section."/>}
+        {page==="staff"&&<div className="staff-layout">
+          <section className="section-card">
+            <div className="section-head"><div><h2>Votre équipe</h2><p>Gérez les accès et les responsabilités de vos employés.</p></div><button className="btn primary" onClick={()=>{setInviteLink("");setModal("staff_invite");}}><Plus size={17}/> Inviter un employé</button></div>
+            {!staffMembers.length?<Empty icon={Users} title="Aucun employé pour le moment" text="Envoyez une invitation pour donner un accès individuel à votre équipe."/>:<div className="simple-list">{staffMembers.map(person=><div className="simple-row" key={person.id}><div className="recent-icon"><Users size={17}/></div><div className="recent-info"><b>{person.full_name}</b><small>{{manager:"Gérant",server:"Serveur",cashier:"Caissier",stock_manager:"Responsable du stock"}[person.role]||person.role} · Depuis le {dateLabel(person.created_at)}</small></div><div className="recent-right"><span className={"active-pill "+(person.active?"on":"off")}>{person.active?"Actif":"Désactivé"}</span><button className="btn outline staff-toggle" onClick={()=>toggleStaffMember(person)}>{person.active?"Désactiver":"Réactiver"}</button></div></div>)}</div>}
+          </section>
+          <section className="section-card">
+            <div className="section-head"><div><h2>Invitations</h2><p>Les liens en attente expirent après 7 jours.</p></div><span className="soft-badge">{staffInvitations.filter(i=>i.status==="pending"&&new Date(i.expires_at)>new Date()).length} en attente</span></div>
+            {!staffInvitations.length?<Empty icon={Mail} title="Aucune invitation" text="Les invitations envoyées apparaîtront ici."/>:<div className="simple-list">{staffInvitations.map(inv=><div className="simple-row" key={inv.id}><div className="recent-icon"><Mail size={17}/></div><div className="recent-info"><b>{inv.full_name}</b><small>{inv.email} · {{manager:"Gérant",server:"Serveur",cashier:"Caissier",stock_manager:"Responsable du stock"}[inv.role]||inv.role}</small></div><div className="recent-right"><span className={"active-pill "+(inv.status==="pending"&&new Date(inv.expires_at)>new Date()?"on":"off")}>{inv.status==="pending"&&new Date(inv.expires_at)<=new Date()?"Expirée":({pending:"En attente",accepted:"Acceptée",expired:"Expirée",revoked:"Annulée"}[inv.status]||inv.status)}</span>{inv.status==="pending"&&new Date(inv.expires_at)>new Date()&&<button className="btn outline staff-toggle" onClick={()=>revokeStaffInvitation(inv)}>Annuler</button>}</div></div>)}</div>}
+          </section>
+        </div>}
         {page==="reports"&&<Empty icon={BarChart3} title="Rapports" text="Les rapports d'activité seront disponibles après la mise en place des ventes et paiements."/>}
       </div>
       <footer className="footer"><span>© {new Date().getFullYear()} TBVJMT GESTION</span><span>La gestion de votre maquis, simplement.</span></footer>
@@ -321,6 +400,16 @@ export default function App() {
     {modal==="category"&&<Modal title="Nouvelle catégorie" onClose={()=>setModal("")}><form className="modal-form" onSubmit={addCategory}><Field label="Nom de la catégorie" value={categoryName} onChange={setCategoryName} placeholder="Ex. Boissons" required/><div className="modal-actions"><button type="button" className="btn outline" onClick={()=>setModal("")}>Annuler</button><button className="btn primary"><Plus size={16}/> Ajouter</button></div></form></Modal>}
     {modal==="expense"&&<Modal title="Nouvelle dépense" onClose={()=>setModal("")}><form className="modal-form" onSubmit={saveExpense}><Field label="Libellé" value={expenseForm.title} onChange={v=>setExpenseForm(p=>({...p,title:v}))} placeholder="Ex. Achat de charbon" required/><div className="form-row"><label className="field"><span>Catégorie</span><select value={expenseForm.category} onChange={e=>setExpenseForm(p=>({...p,category:e.target.value}))}>{["Approvisionnement","Salaires","Transport","Électricité / Eau","Entretien","Loyer","Autre"].map(v=><option key={v}>{v}</option>)}</select></label><Field label="Montant (FCFA)" type="number" value={expenseForm.amount} onChange={v=>setExpenseForm(p=>({...p,amount:v}))} required/></div><Field label="Date" type="date" value={expenseForm.expense_date} onChange={v=>setExpenseForm(p=>({...p,expense_date:v}))} required/><Field label="Description (facultatif)" value={expenseForm.description} onChange={v=>setExpenseForm(p=>({...p,description:v}))}/><div className="modal-actions"><button type="button" className="btn outline" onClick={()=>setModal("")}>Annuler</button><button className="btn primary"><Check size={16}/> Enregistrer</button></div></form></Modal>}
     {modal==="table"&&<Modal title="Ajouter une table" onClose={()=>setModal("")}><form className="modal-form" onSubmit={saveTable}><Field label="Nom de la table" value={tableForm.table_name} onChange={v=>setTableForm(p=>({...p,table_name:v}))} placeholder="Ex. Table 1" required/><Field label="Nombre de places" type="number" value={tableForm.capacity} onChange={v=>setTableForm(p=>({...p,capacity:v}))} required/><div className="modal-actions"><button type="button" className="btn outline" onClick={()=>setModal("")}>Annuler</button><button className="btn primary"><Plus size={16}/> Ajouter</button></div></form></Modal>}
+    {modal==="staff_invite"&&<Modal title="Inviter un employé" onClose={()=>setModal("")}>
+      <form className="modal-form" onSubmit={createStaffInvitation}>
+        <Field label="Nom complet" value={inviteForm.full_name} onChange={v=>setInviteForm(p=>({...p,full_name:v}))} placeholder="Ex. Koffi Jean" required/>
+        <Field label="Adresse e-mail" type="email" value={inviteForm.email} onChange={v=>setInviteForm(p=>({...p,email:v}))} placeholder="employe@exemple.com" required/>
+        <label className="field"><span>Rôle dans le maquis</span><select value={inviteForm.role} onChange={e=>setInviteForm(p=>({...p,role:e.target.value}))}><option value="server">Serveur</option><option value="cashier">Caissier</option><option value="stock_manager">Responsable du stock</option><option value="manager">Gérant</option></select></label>
+        <p className="form-hint">L'employé devra créer son compte avec cette adresse e-mail et la vérifier pour activer son accès.</p>
+        <div className="modal-actions"><button type="button" className="btn outline" onClick={()=>setModal("")}>Fermer</button><button className="btn primary"><Mail size={16}/> Créer l'invitation</button></div>
+        {inviteLink&&<div className="invite-result"><b>Invitation prête à partager</b><p>Envoyez ce lien à l'employé par WhatsApp ou par e-mail. Il est valable 7 jours et ne peut être utilisé qu'une fois.</p><textarea readOnly value={inviteLink} onFocus={e=>e.target.select()}/><button type="button" className="btn outline full" onClick={copyInviteLink}>Copier le lien d'invitation</button></div>}
+      </form>
+    </Modal>}
     {modal==="payment"&&<Modal title="Enregistrer un paiement" onClose={()=>setModal("")}><form className="modal-form" onSubmit={savePayment}><label className="field"><span>Commande à régler</span><select value={paymentForm.order_id} onChange={e=>{const id=e.target.value;const order=orders.find(o=>o.id===id);const paid=payments.filter(p=>p.order_id===id).reduce((a,p)=>a+Number(p.amount),0);setPaymentForm(p=>({...p,order_id:id,amount:order?String(Math.max(0,Number(order.total)-paid)):""}));}} required><option value="">Choisir une commande</option>{orders.filter(o=>o.status!=="cancelled").map(o=>{const paid=payments.filter(p=>p.order_id===o.id).reduce((a,p)=>a+Number(p.amount),0);const due=Math.max(0,Number(o.total)-paid);return due>0?<option key={o.id} value={o.id}>Commande #{o.order_number} · Reste {money(due)}</option>:null;})}</select></label><Field label="Montant reçu (FCFA)" type="number" value={paymentForm.amount} onChange={v=>setPaymentForm(p=>({...p,amount:v}))} required/><label className="field"><span>Mode de paiement</span><select value={paymentForm.payment_method} onChange={e=>setPaymentForm(p=>({...p,payment_method:e.target.value}))}><option value="cash">Espèces</option><option value="mobile_money">Mobile Money</option><option value="card">Carte bancaire</option><option value="bank_transfer">Virement</option><option value="other">Autre</option></select></label><Field label="Référence (facultatif)" value={paymentForm.reference} onChange={v=>setPaymentForm(p=>({...p,reference:v}))}/><div className="modal-actions"><button type="button" className="btn outline" onClick={()=>setModal("")}>Annuler</button><button className="btn primary"><Check size={16}/> Enregistrer</button></div></form></Modal>}
     {toast&&<div className="toast"><Check size={17}/>{toast}<button onClick={()=>setToast("")}><X size={15}/></button></div>}
   </div>;
