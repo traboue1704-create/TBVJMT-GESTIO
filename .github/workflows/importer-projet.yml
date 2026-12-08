@@ -1,0 +1,44 @@
+name: Importer le projet depuis l'archive
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'NewTBVJMT_GESTION_source_v2-1.zip'
+      - '.github/workflows/importer-projet.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  importer:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v4
+
+      - name: Extraire les fichiers du projet
+        run: |
+          mkdir -p /tmp/tbvjmt
+          unzip -q NewTBVJMT_GESTION_source_v2-1.zip -d /tmp/tbvjmt
+          test -d /tmp/tbvjmt/tbvjmt-gestion
+          rsync -a --exclude='.env' /tmp/tbvjmt/tbvjmt-gestion/ ./
+          rm -rf .git
+
+      - name: Publier les fichiers extraits
+        run: |
+          git init
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Aucun changement à publier."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Importer les fichiers du projet TBVJMT"
+          git branch -M main
+          git remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git push origin main
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
