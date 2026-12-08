@@ -31,7 +31,7 @@ export default function BeverageManagement({ maquis, products, staff, onRefresh,
   const [deliveriesVisible, setDeliveriesVisible] = useState(20);
   const [returnsVisible, setReturnsVisible] = useState(20);
   const [supplierForm, setSupplierForm] = useState({id:"",name:"",phone:"",address:"",notes:""});
-  const [packagingForm, setPackagingForm] = useState({id:"",product_id:"",name:"",units_per_package:"12",sale_price:""});
+  const [packagingForm, setPackagingForm] = useState({id:"",product_id:"",supplier_id:"",name:"",units_per_package:"12",sale_price:""});
   const [beverageForm, setBeverageForm] = useState({product_id:"",unit:"bouteille",container_type:"returnable"});
   const [deliveryForm, setDeliveryForm] = useState({supplier_id:"",product_id:"",packaging_id:"",delivery_date:new Date().toISOString().slice(0,10),reference:"",package_quantity:"1",purchase_total:"",deposit_paid:"0",deposit_recovered:"0",empty_bottles_returned:"0",notes:""});
   const [returnForm, setReturnForm] = useState({supplier_id:"",product_id:"",empty_quantity:"",full_units_received:"0",return_mode:"exchange",deposit_recovered:"0",notes:""});
@@ -56,7 +56,7 @@ export default function BeverageManagement({ maquis, products, staff, onRefresh,
   }, [beverageProducts]);
 
   useEffect(() => {
-    const options = packagings.filter(p => p.product_id === deliveryForm.product_id && p.active);
+    const options = packagings.filter(p => p.product_id === deliveryForm.product_id && p.active && (!p.supplier_id || p.supplier_id === deliveryForm.supplier_id));
     if (!options.some(p => p.id === deliveryForm.packaging_id)) {
       setDeliveryForm(f => ({...f,packaging_id:options[0]?.id || ""}));
     }
@@ -167,13 +167,13 @@ export default function BeverageManagement({ maquis, products, staff, onRefresh,
     const salePrice = packagingForm.sale_price === "" ? null : Number(packagingForm.sale_price);
     if (!packagingForm.product_id || !packagingForm.name.trim() || !Number.isInteger(count) || count < 1 || (salePrice !== null && (!Number.isInteger(salePrice) || salePrice <= 0))) return onNotify("Vérifiez le produit, le nom, le nombre d'unités et le prix de vente du conditionnement.");
     await runSave(async () => {
-      const payload = {maquis_id:maquis.id,product_id:packagingForm.product_id,name:packagingForm.name.trim(),units_per_package:count,sale_price:salePrice};
+      const payload = {maquis_id:maquis.id,product_id:packagingForm.product_id,supplier_id:packagingForm.supplier_id||null,name:packagingForm.name.trim(),units_per_package:count,sale_price:salePrice};
       const query = packagingForm.id
         ? supabase.from("product_packagings").update(payload).eq("id",packagingForm.id).eq("maquis_id",maquis.id)
         : supabase.from("product_packagings").insert(payload);
       const {error} = await query;
       if (error) throw error;
-      setPackagingForm({id:"",product_id:"",name:"",units_per_package:"12",sale_price:""});
+      setPackagingForm({id:"",product_id:"",supplier_id:"",name:"",units_per_package:"12",sale_price:""});
     }, packagingForm.id ? "Conditionnement modifié." : "Conditionnement ajouté.");
   }
 
@@ -297,12 +297,13 @@ export default function BeverageManagement({ maquis, products, staff, onRefresh,
       <section className="section-card"><div className="section-head"><div><h2>Conditionnements d'achat</h2><p>Définissez le nombre de bouteilles ou canettes par casier, carton ou lot.</p></div></div>
         <form className="form-stack" onSubmit={savePackaging}>
           <label className="field"><span>Boisson</span><select value={packagingForm.product_id} onChange={e=>setPackagingForm(f=>({...f,product_id:e.target.value}))} required disabled={!!packagingForm.id}><option value="">Choisir une boisson</option>{beverageProducts.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+          <label className="field"><span>Fournisseur spécifique (facultatif)</span><select value={packagingForm.supplier_id} onChange={e=>setPackagingForm(f=>({...f,supplier_id:e.target.value}))}><option value="">Disponible chez tous les fournisseurs</option>{suppliers.map(s=><option key={s.id} value={s.id}>{s.name}{!s.active?" (désactivé)":""}</option>)}</select></label>
           <label className="field"><span>Nom du conditionnement</span><input value={packagingForm.name} onChange={e=>setPackagingForm(f=>({...f,name:e.target.value}))} placeholder="Ex. Casier, carton, pack" required/></label>
           <label className="field"><span>Nombre d'unités par conditionnement</span><input type="number" min="1" step="1" value={packagingForm.units_per_package} onChange={e=>setPackagingForm(f=>({...f,units_per_package:e.target.value}))} required/></label>
           <label className="field"><span>Prix de vente du conditionnement (FCFA, facultatif)</span><input type="number" min="1" step="1" value={packagingForm.sale_price} onChange={e=>setPackagingForm(f=>({...f,sale_price:e.target.value}))} placeholder="Vide = prix unitaire × quantité"/><small className="form-hint">Vous pouvez fixer un prix spécial pour le casier ou le carton. Sinon, le logiciel calcule le prix avec le tarif à l'unité.</small></label>
           <div className="row"><button className="btn primary" disabled={saving||!packagingForm.product_id}>{packagingForm.id?"Enregistrer les modifications":"Ajouter le conditionnement"}</button>{packagingForm.id&&<button type="button" className="btn outline" onClick={()=>setPackagingForm({id:"",product_id:"",name:"",units_per_package:"12",sale_price:""})}>Annuler</button>}</div>
         </form>
-        <div className="simple-list">{packagings.map(pk=>{const p=products.find(x=>x.id===pk.product_id);return <div className="simple-row" key={pk.id}><div className="recent-info"><b>{p?.name||"Produit"} · {pk.name}</b><small>{pk.units_per_package} unités par {pk.name}{pk.sale_price? " · Vente : "+money(pk.sale_price):" · Prix calculé à l'unité"}</small></div><div className="row"><button className="btn outline" onClick={()=>setPackagingForm({id:pk.id,product_id:pk.product_id,name:pk.name,units_per_package:String(pk.units_per_package),sale_price:pk.sale_price?String(pk.sale_price):""})}>Modifier</button><button className="btn outline" onClick={()=>togglePackaging(pk)} disabled={saving}>{pk.active?"Désactiver":"Réactiver"}</button></div></div>})}</div>
+        <div className="simple-list">{packagings.map(pk=>{const p=products.find(x=>x.id===pk.product_id);return <div className="simple-row" key={pk.id}><div className="recent-info"><b>{p?.name||"Produit"} · {pk.name}</b><small>{pk.units_per_package} unités par {pk.name}{pk.supplier_id?" · "+(suppliers.find(s=>s.id===pk.supplier_id)?.name||"Dépôt spécifique"):" · Tous fournisseurs"}{pk.sale_price? " · Vente : "+money(pk.sale_price):" · Prix calculé à l'unité"}</small></div><div className="row"><button className="btn outline" onClick={()=>setPackagingForm({id:pk.id,product_id:pk.product_id,supplier_id:pk.supplier_id||"",name:pk.name,units_per_package:String(pk.units_per_package),sale_price:pk.sale_price?String(pk.sale_price):""})}>Modifier</button><button className="btn outline" onClick={()=>togglePackaging(pk)} disabled={saving}>{pk.active?"Désactiver":"Réactiver"}</button></div></div>})}</div>
       </section>
       <section className="section-card"><div className="section-head"><div><h2>Boissons configurées</h2><p>Les stocks restent enregistrés en unités de base.</p></div></div>
         {!beverageProducts.length?<p className="muted">Aucune boisson configurée.</p>:<div className="simple-list">{beverageProducts.map(p=><div className="simple-row" key={p.id}><div className="recent-info"><b>{p.name}</b><small>{p.stock_quantity} {p.unit} · {p.container_type==="returnable"?"Consignée":p.container_type==="disposable"?"Jetable":"Sans contenant"}</small></div><button className="btn outline" onClick={()=>disableBeverage(p)}>Retirer</button></div>)}</div>}
@@ -330,9 +331,9 @@ export default function BeverageManagement({ maquis, products, staff, onRefresh,
     {tab==="purchases" && <div className="beverage-grid">
       <section className="section-card"><div className="section-head"><div><h2>Nouvel approvisionnement</h2><p>Le logiciel convertit automatiquement le conditionnement en unités de stock.</p></div></div>
         <form className="form-stack" onSubmit={saveDelivery}>
-          <label className="field"><span>Fournisseur</span><select value={deliveryForm.supplier_id} onChange={e=>setDeliveryForm(f=>({...f,supplier_id:e.target.value}))} required><option value="">Choisir un fournisseur</option>{suppliers.filter(s=>s.active).map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+          <label className="field"><span>Fournisseur</span><select value={deliveryForm.supplier_id} onChange={e=>setDeliveryForm(f=>({...f,supplier_id:e.target.value,packaging_id:""}))} required><option value="">Choisir un fournisseur</option>{suppliers.filter(s=>s.active).map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
           <label className="field"><span>Boisson</span><select value={deliveryForm.product_id} onChange={e=>setDeliveryForm(f=>({...f,product_id:e.target.value,packaging_id:"",empty_bottles_returned:"0"}))} required><option value="">Choisir une boisson</option>{beverageProducts.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-          <label className="field"><span>Conditionnement reçu</span><select value={deliveryForm.packaging_id} onChange={e=>setDeliveryForm(f=>({...f,packaging_id:e.target.value}))} required><option value="">Choisir un conditionnement</option>{packagings.filter(p=>p.product_id===deliveryForm.product_id&&p.active).map(p=><option key={p.id} value={p.id}>{p.name} · {p.units_per_package} unités</option>)}</select></label>
+          <label className="field"><span>Conditionnement reçu</span><select value={deliveryForm.packaging_id} onChange={e=>setDeliveryForm(f=>({...f,packaging_id:e.target.value}))} required><option value="">Choisir un conditionnement</option>{packagings.filter(p=>p.product_id===deliveryForm.product_id&&p.active&&(!p.supplier_id||p.supplier_id===deliveryForm.supplier_id)).map(p=><option key={p.id} value={p.id}>{p.name} · {p.units_per_package} unités</option>)}</select></label>
           <label className="field"><span>Nombre de conditionnements reçus</span><input type="number" min="1" step="1" value={deliveryForm.package_quantity} onChange={e=>setDeliveryForm(f=>({...f,package_quantity:e.target.value}))} required/></label>
           <div className="alert success">Quantité ajoutée au stock : <b>{Number.isFinite(deliveryBaseQuantity)?deliveryBaseQuantity:0} {deliveryProduct?.unit||"unités"}</b></div>
           <label className="field"><span>Montant des boissons (FCFA)</span><input type="number" min="0" step="1" value={deliveryForm.purchase_total} onChange={e=>setDeliveryForm(f=>({...f,purchase_total:e.target.value}))} required/></label>
