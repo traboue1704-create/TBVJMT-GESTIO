@@ -100,3 +100,18 @@
 .mobile-brand-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .pwa-install-btn{white-space:nowrap;gap:7px;padding:9px 12px;font-size:12px;min-height:38px}
 @media(max-width:600px){.pwa-install-btn{padding:8px 9px;font-size:10px}.top-actions{gap:7px}}
+
+/* Gestion des boissons et des approvisionnements */
+.beverage-management{display:grid;gap:16px}
+.beverage-tabs{display:flex;flex-wrap:wrap;gap:8px}
+.beverage-tabs .btn{height:38px}
+.beverage-summary-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.beverage-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+.beverage-grid>.section-card{min-width:0}
+.beverage-management .row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.beverage-management .field textarea{width:100%;border:1px solid #e5e6df;border-radius:9px;padding:10px 13px;outline:none;background:#fff;color:var(--ink);font:13px 'DM Sans',sans-serif;resize:vertical}
+.beverage-management .field textarea:focus{border-color:#e97832;box-shadow:0 0 0 3px #e9783217}
+.beverage-management .form-hint{font-size:10px;line-height:1.45;color:#92948b;font-weight:400}
+@media(max-width:1050px){.beverage-summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){.beverage-grid{grid-template-columns:1fr}.beverage-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.beverage-tabs .btn{width:100%;padding:0 9px;font-size:10px}}
+@media(max-width:430px){.beverage-summary-grid{grid-template-columns:1fr 1fr;gap:8px}.beverage-summary-grid .stat-card{padding:13px;min-height:110px}.beverage-summary-grid .stat-card strong{font-size:20px}.beverage-tabs{grid-template-columns:1fr 1fr}}
