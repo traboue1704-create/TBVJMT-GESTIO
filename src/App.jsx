@@ -987,12 +987,16 @@ function OrdersPanel({promotions,packagings,orders,ordersHasMore,ordersLoadingMo
       if(!promotion) return regular;
       const promoCount=Math.floor(baseCount/Number(promotion.quantity_required));
       const remainder=baseCount%Number(promotion.quantity_required);
-      return promoCount>0?promoCount*Number(promotion.promotional_price)+remainder*Number(product.sale_price):regular;
+      const promoTotal=promoCount*Number(promotion.promotional_price)+remainder*Number(product.sale_price);
+      return promoCount>0?Math.min(regular,promoTotal):regular;
     };
     const nextQuantity=qty+Number(existing?.quantity||0);
     const nextBaseQty=baseQty+Number(existing?.baseQuantity||0);
     const promoCount=promotion?Math.floor(nextBaseQty/Number(promotion.quantity_required)):0;
-    const promotionLabel=promoCount>0?promotion.quantity_required+" pour "+money(promotion.promotional_price):"";
+    const regularNextTotal=packaging&&packaging.sale_price!==null&&packaging.sale_price!==undefined
+      ? nextQuantity*Number(packaging.sale_price)
+      : nextBaseQty*Number(product.sale_price);
+    const promotionLabel=promoCount>0&&lineTotalFor(nextBaseQty,nextQuantity)<regularNextTotal?promotion.quantity_required+" pour "+money(promotion.promotional_price):"";
     setItems(old=>{
       const found=old.find(x=>x.product_id===product.id&&(x.packaging_id||"")===(packaging?.id||""));
       return found
