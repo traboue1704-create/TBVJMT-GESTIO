@@ -343,9 +343,9 @@ export default function App() {
       supabase.from("products").select("*").eq("maquis_id",id).order("name"),
       supabase.from("product_categories").select("*").eq("maquis_id",id).order("name"),
       supabase.from("orders").select("id,order_number,order_type,customer_name,total,status,created_at").eq("maquis_id",id).order("created_at",{ascending:false}).limit(8),
-      supabase.from("expenses").select("id,title,amount,expense_date,category").eq("maquis_id",id).order("expense_date",{ascending:false}).range(0,19),
+      supabase.from("expenses").select("id,title,amount,expense_date,category").eq("maquis_id",id).order("expense_date",{ascending:false}).order("id",{ascending:false}).range(0,19),
       supabase.from("restaurant_tables").select("id,table_name,status,capacity").eq("maquis_id",id).order("table_name"),
-      supabase.from("payments").select("id,order_id,amount,payment_method,reference,paid_at").eq("maquis_id",id).order("paid_at",{ascending:false}).range(0,19),
+      supabase.from("payments").select("id,order_id,amount,payment_method,reference,paid_at").eq("maquis_id",id).order("paid_at",{ascending:false}).order("id",{ascending:false}).range(0,19),
       supabase.from("stock_movements").select("id,product_id,movement_type,quantity,unit_cost,reason,created_at").eq("maquis_id",id).order("created_at",{ascending:false}).limit(100)
     ]);
     for (const r of [p,c,o,x,t,pay,sm]) if (r.error) throw r.error;
@@ -356,7 +356,7 @@ export default function App() {
     if (!maquis?.id || expensesLoadingMore || !expensesHasMore) return;
     setExpensesLoadingMore(true);
     try {
-      const {data,error}=await supabase.from("expenses").select("id,title,amount,expense_date,category").eq("maquis_id",maquis.id).order("expense_date",{ascending:false}).range(expenses.length,expenses.length+19);
+      const {data,error}=await supabase.from("expenses").select("id,title,amount,expense_date,category").eq("maquis_id",maquis.id).order("expense_date",{ascending:false}).order("id",{ascending:false}).range(expenses.length,expenses.length+19);
       if(error) throw error;
       setExpenses(current=>[...current,...(data||[])]);
       setExpensesHasMore((data||[]).length===20);
@@ -368,7 +368,7 @@ export default function App() {
     if (!maquis?.id || paymentsLoadingMore || !paymentsHasMore) return;
     setPaymentsLoadingMore(true);
     try {
-      const {data,error}=await supabase.from("payments").select("id,order_id,amount,payment_method,reference,paid_at").eq("maquis_id",maquis.id).order("paid_at",{ascending:false}).range(payments.length,payments.length+19);
+      const {data,error}=await supabase.from("payments").select("id,order_id,amount,payment_method,reference,paid_at").eq("maquis_id",maquis.id).order("paid_at",{ascending:false}).order("id",{ascending:false}).range(payments.length,payments.length+19);
       if(error) throw error;
       setPayments(current=>[...current,...(data||[])]);
       setPaymentsHasMore((data||[]).length===20);
