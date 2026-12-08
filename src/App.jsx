@@ -4,7 +4,7 @@ import {
   Boxes, Check, ChevronDown, CircleDollarSign, ClipboardList, Clock3, Mail,
   Coffee, CreditCard, LayoutDashboard, LogOut, Menu, Package, Plus,
   Search, Settings, ShoppingBag, SlidersHorizontal, Table2, Tag,
-  Trash2, TrendingUp, Users, Utensils, X, Edit3
+  Trash2, TrendingUp, Users, Utensils, X, Edit3, Download
 } from "lucide-react";
 import { supabase } from "./lib/supabase";
 
@@ -89,6 +89,48 @@ function TurnstileCaptcha({ siteKey, onToken, resetKey }) {
   return <div ref={containerRef} aria-label="Vérification de sécurité Cloudflare" />;
 }
 
+
+function PwaInstallButton() {
+  const [installPrompt, setInstallPrompt] = useState(null);
+  const [isIos, setIsIos] = useState(false);
+  const [installed, setInstalled] = useState(false);
+
+  useEffect(() => {
+    setInstalled(window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true);
+    setIsIos(/iphone|ipad|ipod/i.test(window.navigator.userAgent) && !window.MSStream);
+    const onBeforeInstall = event => {
+      event.preventDefault();
+      setInstallPrompt(event);
+    };
+    const onInstalled = () => {
+      setInstalled(true);
+      setInstallPrompt(null);
+    };
+    window.addEventListener("beforeinstallprompt", onBeforeInstall);
+    window.addEventListener("appinstalled", onInstalled);
+    return () => {
+      window.removeEventListener("beforeinstallprompt", onBeforeInstall);
+      window.removeEventListener("appinstalled", onInstalled);
+    };
+  }, []);
+
+  async function installApp() {
+    if (installPrompt) {
+      await installPrompt.prompt();
+      const choice = await installPrompt.userChoice;
+      if (choice?.outcome === "accepted") setInstalled(true);
+      setInstallPrompt(null);
+      return;
+    }
+    if (isIos) {
+      window.alert("Pour installer TBVJMT GESTION sur iPhone ou iPad : ouvrez le menu Partager de Safari, puis choisissez « Sur l’écran d’accueil ».");
+    }
+  }
+
+  if (installed || (!installPrompt && !isIos)) return null;
+  return <button type="button" className="btn outline pwa-install-btn" onClick={installApp}><Download size={15}/> Installer</button>;
+}
+
 function AuthScreen() {
   const [mode, setMode] = useState("login");
   const [busy, setBusy] = useState(false);
@@ -138,7 +180,7 @@ function AuthScreen() {
       <div className="art-footer">TBVJMT GESTION <span>•</span> Côte d'Ivoire</div>
     </section>
     <section className="auth-panel">
-      <div className="mobile-brand"><span className="brand-icon"><Utensils size={20}/></span> TBVJMT <b>GESTION</b></div>
+      <div className="mobile-brand-row"><div className="mobile-brand"><span className="brand-icon"><Utensils size={20}/></span> TBVJMT <b>GESTION</b></div><PwaInstallButton/></div>
       <div className="auth-card">
         <span className="eyebrow">{mode === "login" ? "BON RETOUR" : "BIENVENUE"}</span>
         <h2>{mode === "login" ? "Connectez-vous" : "Créez votre espace"}</h2>
@@ -670,7 +712,7 @@ export default function App() {
     </aside>
     {sidebarOpen&&<div className="scrim" onClick={()=>setSidebarOpen(false)}/>}
     <main className="main-area">
-      <header className="topbar"><div className="top-left"><button className="menu-btn" onClick={()=>setSidebarOpen(true)}><Menu/></button><div><div className="breadcrumb">TBVJMT GESTION <span>/</span> {title}</div><h1>{title}</h1></div></div><div className="top-actions"><div className="today-pill"><Clock3 size={15}/>{new Intl.DateTimeFormat("fr-FR",{weekday:"short",day:"numeric",month:"short"}).format(new Date())}</div><button className="icon-btn" onClick={()=>notify(lowStock.length?`${lowStock.length} produit(s) en stock bas.`:"Aucune alerte de stock.")}><Bell size={18}/>{lowStock.length>0&&<i/>}</button><div className="top-avatar">{(maquis.owner_name||maquis.business_name||"M").slice(0,1).toUpperCase()}</div></div></header>
+      <header className="topbar"><div className="top-left"><button className="menu-btn" onClick={()=>setSidebarOpen(true)}><Menu/></button><div><div className="breadcrumb">TBVJMT GESTION <span>/</span> {title}</div><h1>{title}</h1></div></div><div className="top-actions"><PwaInstallButton/><div className="today-pill"><Clock3 size={15}/>{new Intl.DateTimeFormat("fr-FR",{weekday:"short",day:"numeric",month:"short"}).format(new Date())}</div><button className="icon-btn" onClick={()=>notify(lowStock.length?`${lowStock.length} produit(s) en stock bas.`:"Aucune alerte de stock.")}><Bell size={18}/>{lowStock.length>0&&<i/>}</button><div className="top-avatar">{(maquis.owner_name||maquis.business_name||"M").slice(0,1).toUpperCase()}</div></div></header>
       {subscriptionExpired&&<div className="alert warning subscription-alert">Votre accès est suspendu ou votre période d'essai est terminée. Contactez l'administrateur de TBVJMT GESTION.</div>}
       <div className="content">
         {page==="overview"&&<Overview maquis={maquis} products={products} orders={orders} expenses={expenses} tables={tables} todayTotal={todayTotal} todayOrders={todayOrders} lowStock={lowStock} setPage={setPage} />}
