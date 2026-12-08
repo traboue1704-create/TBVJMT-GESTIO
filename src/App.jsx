@@ -120,6 +120,9 @@ export default function App() {
   const [payments, setPayments] = useState([]);
   const [stockMovements, setStockMovements] = useState([]);
   const [stockForm, setStockForm] = useState({product_id:"",movement_type:"in",quantity:"",unit_cost:"",reason:""});
+  const [reportPeriod, setReportPeriod] = useState("month");
+  const [reportLoading, setReportLoading] = useState(false);
+  const [reportData, setReportData] = useState({orders:[],payments:[],expenses:[],items:[]});
   const [search, setSearch] = useState("");
   const [modal, setModal] = useState("");
   const [editing, setEditing] = useState(null);
@@ -137,6 +140,7 @@ export default function App() {
   }, []);
 
   useEffect(() => { if (session?.user) loadWorkspace(); else {setMaquis(null);setStaff(null);setStaffMembers([]);setStaffInvitations([]);} }, [session?.user?.id, session?.user?.email_confirmed_at]);
+  useEffect(() => { if (page==="reports" && maquis?.id) loadReports(reportPeriod); }, [page, reportPeriod, maquis?.id]);
 
   async function loadWorkspace() {
     setLoading(true);
@@ -171,6 +175,34 @@ export default function App() {
       else { setStaffMembers([]); setStaffInvitations([]); }
     } catch(e) { notify(e.message || "Impossible de charger votre espace."); }
     finally { setLoading(false); }
+  }
+
+  async function loadReports(period=reportPeriod) {
+    if (!maquis?.id) return;
+    setReportLoading(true);
+    const now=new Date();
+    const start=new Date(now);
+    if(period==="week") start.setDate(start.getDate()-6);
+    else if(period==="month") start.setDate(1);
+    else start.setMonth(0,1);
+    start.setHours(0,0,0,0);
+    const endExclusive=new Date(now);
+    endExclusive.setHours(24,0,0,0);
+    const startIso=start.toISOString();
+    const endIso=endExclusive.toISOString();
+    const startDate=start.toISOString().slice(0,10);
+    const endDate=now.toISOString().slice(0,10);
+    try {
+      const [ordersResult,paymentsResult,expensesResult,itemsResult]=await Promise.all([
+        supabase.from("orders").select("id,order_number,total,status,created_at").eq("maquis_id",maquis.id).gte("created_at",startIso).lt("created_at",endIso).order("created_at",{ascending:true}).limit(2000),
+        supabase.from("payments").select("id,amount,payment_method,paid_at").eq("maquis_id",maquis.id).gte("paid_at",startIso).lt("paid_at",endIso).order("paid_at",{ascending:true}).limit(2000),
+        supabase.from("expenses").select("id,title,category,amount,expense_date").eq("maquis_id",maquis.id).gte("expense_date",startDate).lte("expense_date",endDate).order("expense_date",{ascending:true}).limit(2000),
+        supabase.from("order_items").select("order_id,product_name,quantity,line_total,created_at").eq("maquis_id",maquis.id).gte("created_at",startIso).lt("created_at",endIso).limit(5000)
+      ]);
+      for(const result of [ordersResult,paymentsResult,expensesResult,itemsResult]) if(result.error) throw result.error;
+      setReportData({orders:ordersResult.data||[],payments:paymentsResult.data||[],expenses:expensesResult.data||[],items:itemsResult.data||[]});
+    } catch(error) { notify(error.message||"Impossible de charger les rapports."); }
+    finally { setReportLoading(false); }
   }
 
   async function loadStaffData(id=maquis?.id) {
@@ -432,7 +464,7 @@ export default function App() {
             {!staffInvitations.length?<Empty icon={Mail} title="Aucune invitation" text="Les invitations envoyées apparaîtront ici."/>:<div className="simple-list">{staffInvitations.map(inv=><div className="simple-row" key={inv.id}><div className="recent-icon"><Mail size={17}/></div><div className="recent-info"><b>{inv.full_name}</b><small>{inv.email} · {{manager:"Gérant",server:"Serveur",cashier:"Caissier",stock_manager:"Responsable du stock"}[inv.role]||inv.role}</small></div><div className="recent-right"><span className={"active-pill "+(inv.status==="pending"&&new Date(inv.expires_at)>new Date()?"on":"off")}>{inv.status==="pending"&&new Date(inv.expires_at)<=new Date()?"Expirée":({pending:"En attente",accepted:"Acceptée",expired:"Expirée",revoked:"Annulée"}[inv.status]||inv.status)}</span>{inv.status==="pending"&&new Date(inv.expires_at)>new Date()&&<button className="btn outline staff-toggle" onClick={()=>revokeStaffInvitation(inv)}>Annuler</button>}</div></div>)}</div>}
           </section>
         </div>}
-        {page==="reports"&&<Empty icon={BarChart3} title="Rapports" text="Les rapports d'activité seront disponibles après la mise en place des ventes et paiements."/>}
+        {page==="reports"&&<ReportsPanel data={reportData} loading={reportLoading} period={reportPeriod} onPeriodChange={setReportPeriod}/ >}
       </div>
       <footer className="footer"><span>© {new Date().getFullYear()} TBVJMT GESTION</span><span>La gestion de votre maquis, simplement.</span></footer>
     </main>
