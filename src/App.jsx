@@ -118,6 +118,8 @@ export default function App() {
   const [expenses, setExpenses] = useState([]);
   const [tables, setTables] = useState([]);
   const [payments, setPayments] = useState([]);
+  const [stockMovements, setStockMovements] = useState([]);
+  const [stockForm, setStockForm] = useState({product_id:"",movement_type:"in",quantity:"",unit_cost:"",reason:""});
   const [search, setSearch] = useState("");
   const [modal, setModal] = useState("");
   const [editing, setEditing] = useState(null);
@@ -234,16 +236,17 @@ export default function App() {
 
   async function loadData(id=maquis?.id) {
     if (!id) return;
-    const [p,c,o,x,t,pay] = await Promise.all([
+    const [p,c,o,x,t,pay,sm] = await Promise.all([
       supabase.from("products").select("*").eq("maquis_id",id).order("name"),
       supabase.from("product_categories").select("*").eq("maquis_id",id).order("name"),
       supabase.from("orders").select("id,order_number,order_type,customer_name,total,status,created_at").eq("maquis_id",id).order("created_at",{ascending:false}).limit(8),
       supabase.from("expenses").select("id,title,amount,expense_date,category").eq("maquis_id",id).order("expense_date",{ascending:false}).limit(8),
       supabase.from("restaurant_tables").select("id,table_name,status,capacity").eq("maquis_id",id).order("table_name"),
-      supabase.from("payments").select("id,order_id,amount,payment_method,reference,paid_at").eq("maquis_id",id).order("paid_at",{ascending:false}).limit(50)
+      supabase.from("payments").select("id,order_id,amount,payment_method,reference,paid_at").eq("maquis_id",id).order("paid_at",{ascending:false}).limit(50),
+      supabase.from("stock_movements").select("id,product_id,movement_type,quantity,unit_cost,reason,created_at").eq("maquis_id",id).order("created_at",{ascending:false}).limit(100)
     ]);
-    for (const r of [p,c,o,x,t,pay]) if (r.error) throw r.error;
-    setProducts(p.data||[]); setCategories(c.data||[]); setOrders(o.data||[]); setExpenses(x.data||[]); setTables(t.data||[]); setPayments(pay.data||[]);
+    for (const r of [p,c,o,x,t,pay,sm]) if (r.error) throw r.error;
+    setProducts(p.data||[]); setCategories(c.data||[]); setOrders(o.data||[]); setExpenses(x.data||[]); setTables(t.data||[]); setPayments(pay.data||[]); setStockMovements(sm.data||[]);
   }
 
   function notify(msg) { setToast(msg); window.clearTimeout(notify.timer); notify.timer=window.setTimeout(()=>setToast(""),4200); }
@@ -345,6 +348,30 @@ export default function App() {
     const {error}=await supabase.from("restaurant_tables").update({status}).eq("id",table.id).eq("maquis_id",maquis.id);
     if(error) notify(error.message); else {notify("État de la table mis à jour.");await loadData();}
   }
+  async function saveStockMovement(e) {
+    e.preventDefault();
+    const quantity=Number(stockForm.quantity);
+    const unitCost=Number(stockForm.unit_cost||products.find(p=>p.id===stockForm.product_id)?.cost_price||0);
+    if (!stockForm.product_id || !Number.isFinite(quantity) || quantity<0 || (stockForm.movement_type!=="adjustment"&&quantity<=0)) {
+      return notify("Sélectionnez un produit et indiquez une quantité valide.");
+    }
+    try {
+      const {error}=await supabase.rpc("record_stock_movement",{
+        p_maquis_id:maquis.id,
+        p_product_id:stockForm.product_id,
+        p_movement_type:stockForm.movement_type,
+        p_quantity:quantity,
+        p_unit_cost:unitCost,
+        p_reason:stockForm.reason.trim()||null
+      });
+      if(error) throw error;
+      setModal("");
+      setStockForm({product_id:"",movement_type:"in",quantity:"",unit_cost:"",reason:""});
+      await loadData();
+      notify("Mouvement de stock enregistré. Le stock a été actualisé.");
+    } catch(error) { notify(error.message||"Impossible d'enregistrer le mouvement."); }
+  }
+
   async function savePayment(e) {
     e.preventDefault();
     const order=orders.find(o=>o.id===paymentForm.order_id);
@@ -388,7 +415,12 @@ export default function App() {
         {page==="tables"&&<section className="section-card"><div className="section-head"><div><h2>Tables du maquis</h2><p>Ajoutez vos tables et modifiez leur disponibilité.</p></div><button className="btn primary" onClick={()=>setModal("table")}><Plus size={17}/> Ajouter une table</button></div>{tables.length===0?<Empty icon={Table2} title="Aucune table" text="Ajoutez les tables de votre salle pour les associer aux commandes."/>:<div className="category-grid">{tables.map(t=><div className="category-tile" key={t.id}><div className="category-symbol"><Table2/></div><div><b>{t.table_name}</b><small>{t.capacity} places · {({available:"Disponible",occupied:"Occupée",reserved:"Réservée",inactive:"Inactive"}[t.status]||t.status)}</small></div><select aria-label={`État de ${t.table_name}`} value={t.status} onChange={e=>updateTableStatus(t,e.target.value)}><option value="available">Disponible</option><option value="occupied">Occupée</option><option value="reserved">Réservée</option><option value="inactive">Inactive</option></select></div>)}</div>}</section>}
         {page==="orders"&&<OrdersPanel orders={orders} products={products.filter(p=>p.active)} tables={tables} onCreate={createOrder}/> }
         {page==="payments"&&<section className="section-card"><div className="section-head"><div><h2>Paiements reçus</h2><p>Enregistrez les règlements et consultez l'historique.</p></div><button className="btn primary" onClick={()=>setModal("payment")}><Plus size={17}/> Enregistrer un paiement</button></div>{payments.length===0?<Empty icon={CreditCard} title="Aucun paiement" text="Les paiements enregistrés apparaîtront ici."/>:<div className="simple-list">{payments.map(p=>{const order=orders.find(o=>o.id===p.order_id);return <div className="simple-row" key={p.id}><div className="recent-icon"><CreditCard size={17}/></div><div className="recent-info"><b>Commande #{order?.order_number||String(p.order_id).slice(0,8)}</b><small>{({cash:"Espèces",mobile_money:"Mobile Money",card:"Carte bancaire",bank_transfer:"Virement",other:"Autre"}[p.payment_method]||p.payment_method)} · {dateLabel(p.paid_at)}</small></div><div className="recent-right"><b>{money(p.amount)}</b><small>{p.reference||"Sans référence"}</small></div></div>})}</div>}</section>}
-        {page==="stock"&&<section className="section-card"><div className="section-head"><div><h2>État du stock</h2><p>Surveillez les quantités disponibles et les seuils d'alerte.</p></div><span className="soft-badge">{lowStock.length} alerte(s)</span></div><ProductTable products={products.filter(p=>p.track_stock)} categories={categories} stockOnly/></section>}
+        {page==="stock"&&<div className="staff-layout">
+          <section className="section-card"><div className="section-head"><div><h2>État du stock</h2><p>Surveillez les quantités disponibles et les seuils d'alerte.</p></div><div className="stock-head-actions"><span className="soft-badge">{lowStock.length} alerte(s)</span><button className="btn primary" onClick={()=>{setStockForm({product_id:"",movement_type:"in",quantity:"",unit_cost:"",reason:""});setModal("stock");}}><Plus size={17}/> Mouvement de stock</button></div></div><ProductTable products={products.filter(p=>p.track_stock)} categories={categories} stockOnly/></section>
+          <section className="section-card"><div className="section-head"><div><h2>Historique des mouvements</h2><p>Les 100 dernières entrées, sorties, ventes et corrections de stock.</p></div><span className="result-count">{stockMovements.length} mouvement(s)</span></div>
+            {!stockMovements.length?<Empty icon={Boxes} title="Aucun mouvement enregistré" text="Les entrées, sorties manuelles et ventes apparaîtront ici."/>:<div className="simple-list">{stockMovements.map(movement=>{const product=products.find(p=>p.id===movement.product_id);const labels={in:"Entrée",out:"Sortie",adjustment:"Ajustement",sale:"Vente"};return <div className="simple-row" key={movement.id}><div className="recent-icon"><Boxes size={17}/></div><div className="recent-info"><b>{product?.name||"Produit"}</b><small>{labels[movement.movement_type]||movement.movement_type} · {dateLabel(movement.created_at)}{movement.reason?" · "+movement.reason:""}</small></div><div className="recent-right"><b>{movement.movement_type==="in"?"+":movement.movement_type==="out"||movement.movement_type==="sale"?"−":""}{money(movement.quantity).replace(" F","")} {product?.unit||""}</b><small>{money(Number(movement.unit_cost)*Number(movement.quantity))}</small></div></div>})}</div>}
+          </section>
+        </div>}
         {page==="expenses"&&<section className="section-card"><div className="section-head"><div><h2>Dépenses</h2><p>Enregistrez les sorties d'argent de votre maquis.</p></div><button className="btn primary" onClick={()=>setModal("expense")}><Plus size={17}/> Ajouter une dépense</button></div>{expenses.length===0?<Empty icon={CircleDollarSign} title="Aucune dépense" text="Ajoutez vos achats et autres dépenses pour suivre vos sorties."/>:<div className="simple-list">{expenses.map(x=><div className="simple-row" key={x.id}><div className="recent-icon"><CircleDollarSign size={17}/></div><div className="recent-info"><b>{x.title}</b><small>{x.category} · {dateLabel(x.expense_date)}</small></div><div className="recent-right"><b>{money(x.amount)}</b><button className="icon-btn danger" onClick={()=>deleteExpense(x)} title="Supprimer"><Trash2 size={15}/></button></div></div>)}</div>}</section>}
         {page==="staff"&&<div className="staff-layout">
           <section className="section-card">
@@ -408,6 +440,17 @@ export default function App() {
     {modal==="category"&&<Modal title="Nouvelle catégorie" onClose={()=>setModal("")}><form className="modal-form" onSubmit={addCategory}><Field label="Nom de la catégorie" value={categoryName} onChange={setCategoryName} placeholder="Ex. Boissons" required/><div className="modal-actions"><button type="button" className="btn outline" onClick={()=>setModal("")}>Annuler</button><button className="btn primary"><Plus size={16}/> Ajouter</button></div></form></Modal>}
     {modal==="expense"&&<Modal title="Nouvelle dépense" onClose={()=>setModal("")}><form className="modal-form" onSubmit={saveExpense}><Field label="Libellé" value={expenseForm.title} onChange={v=>setExpenseForm(p=>({...p,title:v}))} placeholder="Ex. Achat de charbon" required/><div className="form-row"><label className="field"><span>Catégorie</span><select value={expenseForm.category} onChange={e=>setExpenseForm(p=>({...p,category:e.target.value}))}>{["Approvisionnement","Salaires","Transport","Électricité / Eau","Entretien","Loyer","Autre"].map(v=><option key={v}>{v}</option>)}</select></label><Field label="Montant (FCFA)" type="number" value={expenseForm.amount} onChange={v=>setExpenseForm(p=>({...p,amount:v}))} required/></div><Field label="Date" type="date" value={expenseForm.expense_date} onChange={v=>setExpenseForm(p=>({...p,expense_date:v}))} required/><Field label="Description (facultatif)" value={expenseForm.description} onChange={v=>setExpenseForm(p=>({...p,description:v}))}/><div className="modal-actions"><button type="button" className="btn outline" onClick={()=>setModal("")}>Annuler</button><button className="btn primary"><Check size={16}/> Enregistrer</button></div></form></Modal>}
     {modal==="table"&&<Modal title="Ajouter une table" onClose={()=>setModal("")}><form className="modal-form" onSubmit={saveTable}><Field label="Nom de la table" value={tableForm.table_name} onChange={v=>setTableForm(p=>({...p,table_name:v}))} placeholder="Ex. Table 1" required/><Field label="Nombre de places" type="number" value={tableForm.capacity} onChange={v=>setTableForm(p=>({...p,capacity:v}))} required/><div className="modal-actions"><button type="button" className="btn outline" onClick={()=>setModal("")}>Annuler</button><button className="btn primary"><Plus size={16}/> Ajouter</button></div></form></Modal>}
+    {modal==="stock"&&<Modal title="Enregistrer un mouvement de stock" onClose={()=>setModal("")}>
+      <form className="modal-form" onSubmit={saveStockMovement}>
+        <label className="field"><span>Produit</span><select value={stockForm.product_id} onChange={e=>{const id=e.target.value;const product=products.find(p=>p.id===id);setStockForm(p=>({...p,product_id:id,unit_cost:String(product?.cost_price||0)}));}} required><option value="">Choisir un produit</option>{products.filter(p=>p.track_stock&&p.active).map(p=><option key={p.id} value={p.id}>{p.name} · Stock : {p.stock_quantity} {p.unit}</option>)}</select></label>
+        <label className="field"><span>Type de mouvement</span><select value={stockForm.movement_type} onChange={e=>setStockForm(p=>({...p,movement_type:e.target.value,quantity:""}))}><option value="in">Entrée — approvisionnement</option><option value="out">Sortie — perte ou consommation</option><option value="adjustment">Ajustement — inventaire réel</option></select></label>
+        <Field label={stockForm.movement_type==="adjustment"?"Quantité réellement comptée":"Quantité"} type="number" value={stockForm.quantity} onChange={v=>setStockForm(p=>({...p,quantity:v}))} placeholder="0" required/>
+        {stockForm.movement_type!=="out"&&<Field label="Coût unitaire (FCFA)" type="number" value={stockForm.unit_cost} onChange={v=>setStockForm(p=>({...p,unit_cost:v}))}/>}
+        <Field label="Motif (facultatif)" value={stockForm.reason} onChange={v=>setStockForm(p=>({...p,reason:v}))} placeholder="Ex. Réapprovisionnement fournisseur"/>
+        {stockForm.movement_type==="adjustment"&&<p className="form-hint">L'ajustement remplace la quantité actuelle par le stock réellement compté. L'historique conserve l'écart constaté.</p>}
+        <div className="modal-actions"><button type="button" className="btn outline" onClick={()=>setModal("")}>Annuler</button><button className="btn primary"><Check size={16}/> Enregistrer</button></div>
+      </form>
+    </Modal>}
     {modal==="staff_invite"&&<Modal title="Inviter un employé" onClose={()=>setModal("")}>
       <form className="modal-form" onSubmit={createStaffInvitation}>
         <Field label="Nom complet" value={inviteForm.full_name} onChange={v=>setInviteForm(p=>({...p,full_name:v}))} placeholder="Ex. Koffi Jean" required/>
