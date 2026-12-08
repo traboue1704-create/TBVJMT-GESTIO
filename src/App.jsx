@@ -857,6 +857,44 @@ export default function App() {
       {subscriptionExpired&&<div className="alert warning subscription-alert">Votre accès est suspendu ou votre période d'essai est terminée. Contactez l'administrateur de TBVJMT GESTION.</div>}
       <div className="content">
         {page==="overview"&&<Overview maquis={maquis} products={products} orders={orders} expenses={expenses} tables={tables} todayTotal={todayTotal} todayOrders={todayOrders} lowStock={lowStock} setPage={setPage} />}
+        {page==="settings"&&!staff&&<div className="settings-layout">
+          <section className="section-card settings-section">
+            <div className="section-head"><div><h2>Informations du maquis</h2><p>Ces informations identifient votre établissement dans le logiciel.</p></div><span className="soft-badge">Établissement</span></div>
+            <form className="settings-form" onSubmit={saveSettings}>
+              <Field label="Nom du maquis" value={settingsForm.business_name} onChange={v=>setSettingsForm(p=>({...p,business_name:v}))} placeholder="Nom de votre établissement" required/>
+              <Field label="Nom du propriétaire" value={settingsForm.owner_name} onChange={v=>setSettingsForm(p=>({...p,owner_name:v}))} placeholder="Nom du responsable" required/>
+              <Field label="Téléphone" value={settingsForm.phone} onChange={v=>setSettingsForm(p=>({...p,phone:v}))} placeholder="Numéro de téléphone"/>
+              <Field label="Adresse" value={settingsForm.address} onChange={v=>setSettingsForm(p=>({...p,address:v}))} placeholder="Commune, quartier"/>
+              <div className="settings-actions"><button className="btn primary" disabled={settingsSaving}>{settingsSaving?"Enregistrement…":"Enregistrer les informations"}</button></div>
+            </form>
+          </section>
+          <section className="section-card settings-section">
+            <div className="section-head"><div><h2>Sécurité du compte</h2><p>Modifiez le mot de passe utilisé pour vous connecter.</p></div><span className="soft-badge">Compte</span></div>
+            <form className="settings-form" onSubmit={changePassword}>
+              <Field label="Nouveau mot de passe" type="password" value={passwordForm.password} onChange={v=>setPasswordForm(p=>({...p,password:v}))} placeholder="8 caractères minimum" minLength={8} autoComplete="new-password" required/>
+              <Field label="Confirmer le nouveau mot de passe" type="password" value={passwordForm.confirmation} onChange={v=>setPasswordForm(p=>({...p,confirmation:v}))} placeholder="Répétez le mot de passe" minLength={8} autoComplete="new-password" required/>
+              <div className="settings-actions"><button className="btn primary" disabled={passwordSaving}>{passwordSaving?"Modification…":"Modifier le mot de passe"}</button></div>
+            </form>
+          </section>
+          <section className="section-card settings-section">
+            <div className="section-head"><div><h2>Votre compte et votre accès</h2><p>Informations de consultation, sans modification de votre abonnement.</p></div><span className="soft-badge">Informations</span></div>
+            <div className="settings-info-list">
+              <div><span>Adresse e-mail de connexion</span><b>{session.user.email||"Non renseignée"}</b></div>
+              <div><span>Type de compte</span><b>Propriétaire du maquis</b></div>
+              <div><span>Statut de l'accès</span><b>{maquis.manual_suspended?"Suspendu":maquis.subscription_status==="trial"?"Période d'essai":maquis.subscription_status==="active"?"Abonnement actif":maquis.subscription_status||"Non renseigné"}</b></div>
+              {maquis.subscription_status==="trial"&&maquis.trial_ends_at&&<div><span>Fin de la période d'essai</span><b>{dateLabel(maquis.trial_ends_at)}</b></div>}
+              {maquis.subscription_status==="active"&&maquis.paid_until&&<div><span>Accès payé jusqu'au</span><b>{dateLabel(maquis.paid_until)}</b></div>}
+            </div>
+          </section>
+          <section className="section-card settings-section">
+            <div className="section-head"><div><h2>Gestion de l'équipe</h2><p>Les invitations, rôles et accès des employés sont gérés dans la rubrique Équipe.</p></div><Users size={20}/></div>
+            <button type="button" className="btn outline" onClick={()=>setPage("staff")}>Ouvrir la gestion de l'équipe <ArrowUpRight size={16}/></button>
+          </section>
+          <section className="section-card settings-section settings-about">
+            <div className="section-head"><div><h2>À propos de TBVJMT GESTION</h2><p>Application web installable pour la gestion de votre maquis.</p></div><Settings size={20}/></div>
+            <div className="settings-info-list"><div><span>Application</span><b>TBVJMT GESTION</b></div><div><span>Mode d'utilisation</span><b>Application web installable (PWA)</b></div></div>
+          </section>
+        </div>}
         {page==="products"&&<section className="section-card"><div className="section-head"><div><h2>Catalogue des produits</h2><p>Gérez les articles et les prix de vente de votre maquis.</p></div><button className="btn primary" onClick={()=>openProduct()}><Plus size={17}/> Ajouter un produit</button></div><div className="toolbar"><div className="searchbox"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Rechercher un produit…"/></div><span className="result-count">{filteredProducts.length} produit(s)</span></div><ProductTable products={filteredProducts} categories={categories} onEdit={openProduct} onToggleActive={setProductActive}/></section>}
         {page==="categories"&&<section className="section-card"><div className="section-head"><div><h2>Catégories</h2><p>Classez vos produits pour les retrouver facilement.</p></div><button className="btn primary" onClick={()=>setModal("category")}><Plus size={17}/> Ajouter une catégorie</button></div>{categories.length===0?<Empty icon={Tag} title="Aucune catégorie" text="Créez votre première catégorie pour organiser vos produits."/>:<div className="category-grid">{categories.map(c=><div className="category-tile" key={c.id}><div className="category-symbol"><Tag/></div><div><b>{c.name}</b><small>{products.filter(p=>p.category_id===c.id).length} produit(s)</small></div><button className="icon-btn danger" onClick={()=>deleteCategory(c)}><Trash2 size={16}/></button></div>)}</div>}</section>}
         {page==="tables"&&<section className="section-card"><div className="section-head"><div><h2>Tables du maquis</h2><p>Gérez les places, les états et la libération des tables.</p></div><button className="btn primary" onClick={()=>openTable()}><Plus size={17}/> Ajouter une table</button></div>{tables.length===0?<Empty icon={Table2} title="Aucune table" text="Ajoutez les tables de votre salle pour les associer aux commandes."/>:<div className="category-grid">{tables.map(t=><div className="category-tile" key={t.id}><div className="category-symbol"><Table2/></div><div><b>{t.table_name}</b><small>{t.capacity} places · {({available:"Disponible",occupied:"Occupée",reserved:"Réservée",inactive:"Inactive"}[t.status]||t.status)}</small></div><div className="table-actions"><select aria-label={`État de ${t.table_name}`} value={t.status} onChange={e=>updateTableStatus(t,e.target.value)}><option value="available">Disponible</option><option value="occupied">Occupée</option><option value="reserved">Réservée</option><option value="inactive">Inactive</option></select><button type="button" className="icon-btn" aria-label={`Modifier ${t.table_name}`} title="Modifier la table" onClick={()=>openTable(t)}><Edit3 size={16}/></button>{t.status==="occupied"&&<button type="button" className="btn outline" onClick={()=>updateTableStatus(t,"available")}>Libérer la table</button>}</div></div>)}</div>}</section>}
