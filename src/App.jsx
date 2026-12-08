@@ -9,6 +9,7 @@ import {
 import { supabase } from "./lib/supabase";
 
 const money = (v) => new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 }).format(Number(v || 0)) + " F";
+const isFractionalUnit = (unit) => ["kg","g","gramme","grammes","l","litre","litres","ml","cl","m","metre","mètre"].includes(String(unit||"").trim().toLowerCase());
 const dateLabel = (v) => new Intl.DateTimeFormat("fr-FR", { day:"2-digit", month:"short", year:"numeric" }).format(new Date(v));
 const nav = [
   { id:"overview", label:"Vue d'ensemble", icon:LayoutDashboard },
@@ -137,8 +138,8 @@ function AuthScreen() {
   </main>;
 }
 
-function Field({label,value,onChange,type="text",placeholder="",required=false}) {
-  return <label className="field"><span>{label}</span><input type={type} value={value} onChange={e=>onChange(e.target.value)} placeholder={placeholder} required={required}/></label>;
+function Field({label,value,onChange,type="text",placeholder="",required=false,min,step,max}) {
+  return <label className="field"><span>{label}</span><input type={type} value={value} onChange={e=>onChange(e.target.value)} placeholder={placeholder} required={required} min={min} step={step} max={max}/></label>;
 }
 
 export default function App() {
@@ -393,6 +394,8 @@ export default function App() {
   const filteredProducts = products.filter(p => `${p.name} ${p.sku||""}`.toLowerCase().includes(search.toLowerCase()));
 
   async function createOrder(order) {
+    const discount=Number(order.discount||0);
+    if(!Number.isFinite(discount)||discount<0||!Number.isInteger(discount)) { notify("La remise doit être un montant positif ou nul en FCFA, sans décimales."); return false; }
     try {
       const { data, error } = await supabase.rpc("create_maquis_order", {
         p_maquis_id: maquis.id,
@@ -416,11 +419,19 @@ export default function App() {
 
   async function saveProduct(e) {
     e.preventDefault();
+    const salePrice=Number(productForm.sale_price), costPrice=Number(productForm.cost_price||0);
+    const stockQuantity=Number(productForm.stock_quantity||0), threshold=Number(productForm.low_stock_threshold||0);
+    const fractional=isFractionalUnit(productForm.unit);
+    if(!productForm.name.trim()) return notify("Indiquez le nom du produit.");
+    if(productForm.sale_price===""||!Number.isFinite(salePrice)||salePrice<=0||!Number.isInteger(salePrice)) return notify("Le prix de vente doit être un montant positif en FCFA, sans décimales.");
+    if(!Number.isFinite(costPrice)||costPrice<0||!Number.isInteger(costPrice)) return notify("Le prix d'achat doit être un montant positif ou nul en FCFA, sans décimales.");
+    if(!Number.isFinite(stockQuantity)||stockQuantity<0||(!fractional&&!Number.isInteger(stockQuantity))) return notify(fractional?"La quantité en stock doit être positive ou nulle.":"La quantité en stock doit être un nombre entier positif ou nul pour cette unité.");
+    if(!Number.isFinite(threshold)||threshold<0||(!fractional&&!Number.isInteger(threshold))) return notify("Le seuil d'alerte doit être positif ou nul et respecter l'unité du produit.");
     const payload = {
       maquis_id:maquis.id, name:productForm.name.trim(), category_id:productForm.category_id||null,
       sku:productForm.sku.trim()||null, unit:productForm.unit||"unité",
-      sale_price:Number(productForm.sale_price||0), cost_price:Number(productForm.cost_price||0),
-      stock_quantity:Number(productForm.stock_quantity||0), low_stock_threshold:Number(productForm.low_stock_threshold||0),
+      sale_price:salePrice, cost_price:costPrice,
+      stock_quantity:stockQuantity, low_stock_threshold:threshold,
       track_stock:productForm.track_stock
     };
     try {
@@ -460,7 +471,7 @@ export default function App() {
   async function saveExpense(e) {
     e.preventDefault();
     const amount=Number(expenseForm.amount);
-    if (!expenseForm.title.trim() || !Number.isFinite(amount) || amount<=0) return notify("Indique un libellé et un montant valide.");
+    if (!expenseForm.title.trim() || expenseForm.amount==="" || !Number.isFinite(amount) || amount<=0 || !Number.isInteger(amount)) return notify("Indiquez un libellé et un montant positif en FCFA, sans décimales.");
     const {error}=await supabase.from("expenses").insert({maquis_id:maquis.id,title:expenseForm.title.trim(),category:expenseForm.category,amount,expense_date:expenseForm.expense_date,description:expenseForm.description.trim()||null,recorded_by:session.user.id});
     if(error) return notify(error.message);
     setModal("");setExpenseForm({title:"",category:"Autre",amount:"",expense_date:new Date().toISOString().slice(0,10),description:""});
@@ -481,10 +492,12 @@ export default function App() {
   async function saveStockMovement(e) {
     e.preventDefault();
     const quantity=Number(stockForm.quantity);
-    const unitCost=Number(stockForm.unit_cost||products.find(p=>p.id===stockForm.product_id)?.cost_price||0);
-    if (!stockForm.product_id || !Number.isFinite(quantity) || quantity<0 || (stockForm.movement_type!=="adjustment"&&quantity<=0)) {
-      return notify("Sélectionnez un produit et indiquez une quantité valide.");
+    const selectedProduct=products.find(p=>p.id===stockForm.product_id);
+    const unitCost=Number(stockForm.unit_cost===""?(selectedProduct?.cost_price??0):stockForm.unit_cost);
+    if (!stockForm.product_id || !Number.isFinite(quantity) || quantity<0 || (stockForm.movement_type!=="adjustment"&&quantity<=0) || (!isFractionalUnit(selectedProduct?.unit)&&!Number.isInteger(quantity))) {
+      return notify("Sélectionnez un produit et indiquez une quantité valide, conforme à son unité.");
     }
+    if(!Number.isFinite(unitCost)||unitCost<0||!Number.isInteger(unitCost)) return notify("Le coût unitaire doit être un montant positif ou nul en FCFA, sans décimales.");
     try {
       const {error}=await supabase.rpc("record_stock_movement",{
         p_maquis_id:maquis.id,
@@ -505,9 +518,13 @@ export default function App() {
   async function savePayment(e) {
     e.preventDefault();
     const order=orders.find(o=>o.id===paymentForm.order_id);
-    const already=payments.filter(p=>p.order_id===paymentForm.order_id).reduce((sum,p)=>sum+Number(p.amount),0);
-    const amount=Number(paymentForm.amount), remaining=Number(order?.total||0)-already;
-    if(!order||!Number.isFinite(amount)||amount<=0||amount>remaining) return notify("Le montant doit être positif et ne pas dépasser le reste à payer.");
+    const amount=Number(paymentForm.amount);
+    if(!order||paymentForm.amount===""||!Number.isFinite(amount)||amount<=0||!Number.isInteger(amount)) return notify("Le montant reçu doit être positif en FCFA, sans décimales.");
+    const {data:orderPayments,error:paymentsError}=await supabase.from("payments").select("amount").eq("maquis_id",maquis.id).eq("order_id",order.id);
+    if(paymentsError) return notify("Impossible de vérifier les paiements déjà reçus : "+paymentsError.message);
+    const already=(orderPayments||[]).reduce((sum,p)=>sum+Number(p.amount),0);
+    const remaining=Number(order.total)-already;
+    if(amount>remaining) return notify("Le montant dépasse le reste à payer ("+money(Math.max(0,remaining))+").");
     const {error}=await supabase.from("payments").insert({maquis_id:maquis.id,order_id:order.id,amount,payment_method:paymentForm.payment_method,reference:paymentForm.reference.trim()||null,received_by:session.user.id});
     if(error) return notify(error.message);
     if(amount>=remaining){const result=await supabase.from("orders").update({status:"paid"}).eq("id",order.id).eq("maquis_id",maquis.id);if(result.error) notify("Paiement enregistré, mais le statut de la commande n'a pas pu être actualisé : "+result.error.message);}
@@ -561,9 +578,9 @@ export default function App() {
       </div>
       <footer className="footer"><span>© {new Date().getFullYear()} TBVJMT GESTION</span><span>La gestion de votre maquis, simplement.</span></footer>
     </main>
-    {modal==="product"&&<Modal title={editing?"Modifier le produit":"Ajouter un produit"} onClose={()=>setModal("")}><form className="modal-form" onSubmit={saveProduct}><Field label="Nom du produit" value={productForm.name} onChange={v=>setProductForm(p=>({...p,name:v}))} placeholder="Ex. Poulet braisé" required/><div className="form-row"><label className="field"><span>Catégorie</span><select value={productForm.category_id} onChange={e=>setProductForm(p=>({...p,category_id:e.target.value}))}><option value="">Sans catégorie</option>{categories.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label><Field label="Référence / code" value={productForm.sku} onChange={v=>setProductForm(p=>({...p,sku:v}))} placeholder="Optionnel"/></div><div className="form-row"><Field label="Prix de vente (FCFA)" type="number" value={productForm.sale_price} onChange={v=>setProductForm(p=>({...p,sale_price:v}))} required/><Field label="Prix d'achat (FCFA)" type="number" value={productForm.cost_price} onChange={v=>setProductForm(p=>({...p,cost_price:v}))}/></div><div className="form-row"><Field label="Quantité en stock" type="number" value={productForm.stock_quantity} onChange={v=>setProductForm(p=>({...p,stock_quantity:v}))}/><Field label="Alerte stock à partir de" type="number" value={productForm.low_stock_threshold} onChange={v=>setProductForm(p=>({...p,low_stock_threshold:v}))}/></div><Field label="Unité" value={productForm.unit} onChange={v=>setProductForm(p=>({...p,unit:v}))} placeholder="unité, bouteille, portion…"/><label className="checkline"><input type="checkbox" checked={productForm.track_stock} onChange={e=>setProductForm(p=>({...p,track_stock:e.target.checked}))}/> Suivre le stock de ce produit</label><div className="modal-actions"><button type="button" className="btn outline" onClick={()=>setModal("")}>Annuler</button><button className="btn primary"><Check size={16}/> Enregistrer</button></div></form></Modal>}
+    {modal==="product"&&<Modal title={editing?"Modifier le produit":"Ajouter un produit"} onClose={()=>setModal("")}><form className="modal-form" onSubmit={saveProduct}><Field label="Nom du produit" value={productForm.name} onChange={v=>setProductForm(p=>({...p,name:v}))} placeholder="Ex. Poulet braisé" required/><div className="form-row"><label className="field"><span>Catégorie</span><select value={productForm.category_id} onChange={e=>setProductForm(p=>({...p,category_id:e.target.value}))}><option value="">Sans catégorie</option>{categories.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label><Field label="Référence / code" value={productForm.sku} onChange={v=>setProductForm(p=>({...p,sku:v}))} placeholder="Optionnel"/></div><div className="form-row"><Field label="Prix de vente (FCFA)" type="number" min="1" step="1" value={productForm.sale_price} onChange={v=>setProductForm(p=>({...p,sale_price:v}))} required/><Field label="Prix d'achat (FCFA)" type="number" min="0" step="1" value={productForm.cost_price} onChange={v=>setProductForm(p=>({...p,cost_price:v}))}/></div><div className="form-row"><Field label="Quantité en stock" type="number" min="0" step={isFractionalUnit(productForm.unit)?"0.01":"1"} value={productForm.stock_quantity} onChange={v=>setProductForm(p=>({...p,stock_quantity:v}))}/><Field label="Alerte stock à partir de" type="number" min="0" step={isFractionalUnit(productForm.unit)?"0.01":"1"} value={productForm.low_stock_threshold} onChange={v=>setProductForm(p=>({...p,low_stock_threshold:v}))}/></div><Field label="Unité" value={productForm.unit} onChange={v=>setProductForm(p=>({...p,unit:v}))} placeholder="unité, bouteille, portion…"/><label className="checkline"><input type="checkbox" checked={productForm.track_stock} onChange={e=>setProductForm(p=>({...p,track_stock:e.target.checked}))}/> Suivre le stock de ce produit</label><div className="modal-actions"><button type="button" className="btn outline" onClick={()=>setModal("")}>Annuler</button><button className="btn primary"><Check size={16}/> Enregistrer</button></div></form></Modal>}
     {modal==="category"&&<Modal title="Nouvelle catégorie" onClose={()=>setModal("")}><form className="modal-form" onSubmit={addCategory}><Field label="Nom de la catégorie" value={categoryName} onChange={setCategoryName} placeholder="Ex. Boissons" required/><div className="modal-actions"><button type="button" className="btn outline" onClick={()=>setModal("")}>Annuler</button><button className="btn primary"><Plus size={16}/> Ajouter</button></div></form></Modal>}
-    {modal==="expense"&&<Modal title="Nouvelle dépense" onClose={()=>setModal("")}><form className="modal-form" onSubmit={saveExpense}><Field label="Libellé" value={expenseForm.title} onChange={v=>setExpenseForm(p=>({...p,title:v}))} placeholder="Ex. Achat de charbon" required/><div className="form-row"><label className="field"><span>Catégorie</span><select value={expenseForm.category} onChange={e=>setExpenseForm(p=>({...p,category:e.target.value}))}>{["Approvisionnement","Salaires","Transport","Électricité / Eau","Entretien","Loyer","Autre"].map(v=><option key={v}>{v}</option>)}</select></label><Field label="Montant (FCFA)" type="number" value={expenseForm.amount} onChange={v=>setExpenseForm(p=>({...p,amount:v}))} required/></div><Field label="Date" type="date" value={expenseForm.expense_date} onChange={v=>setExpenseForm(p=>({...p,expense_date:v}))} required/><Field label="Description (facultatif)" value={expenseForm.description} onChange={v=>setExpenseForm(p=>({...p,description:v}))}/><div className="modal-actions"><button type="button" className="btn outline" onClick={()=>setModal("")}>Annuler</button><button className="btn primary"><Check size={16}/> Enregistrer</button></div></form></Modal>}
+    {modal==="expense"&&<Modal title="Nouvelle dépense" onClose={()=>setModal("")}><form className="modal-form" onSubmit={saveExpense}><Field label="Libellé" value={expenseForm.title} onChange={v=>setExpenseForm(p=>({...p,title:v}))} placeholder="Ex. Achat de charbon" required/><div className="form-row"><label className="field"><span>Catégorie</span><select value={expenseForm.category} onChange={e=>setExpenseForm(p=>({...p,category:e.target.value}))}>{["Approvisionnement","Salaires","Transport","Électricité / Eau","Entretien","Loyer","Autre"].map(v=><option key={v}>{v}</option>)}</select></label><Field label="Montant (FCFA)" type="number" min="1" step="1" value={expenseForm.amount} onChange={v=>setExpenseForm(p=>({...p,amount:v}))} required/></div><Field label="Date" type="date" value={expenseForm.expense_date} onChange={v=>setExpenseForm(p=>({...p,expense_date:v}))} required/><Field label="Description (facultatif)" value={expenseForm.description} onChange={v=>setExpenseForm(p=>({...p,description:v}))}/><div className="modal-actions"><button type="button" className="btn outline" onClick={()=>setModal("")}>Annuler</button><button className="btn primary"><Check size={16}/> Enregistrer</button></div></form></Modal>}
     {modal==="table"&&<Modal title="Ajouter une table" onClose={()=>setModal("")}><form className="modal-form" onSubmit={saveTable}><Field label="Nom de la table" value={tableForm.table_name} onChange={v=>setTableForm(p=>({...p,table_name:v}))} placeholder="Ex. Table 1" required/><Field label="Nombre de places" type="number" value={tableForm.capacity} onChange={v=>setTableForm(p=>({...p,capacity:v}))} required/><div className="modal-actions"><button type="button" className="btn outline" onClick={()=>setModal("")}>Annuler</button><button className="btn primary"><Plus size={16}/> Ajouter</button></div></form></Modal>}
     {modal==="stock"&&<Modal title="Enregistrer un mouvement de stock" onClose={()=>setModal("")}>
       <form className="modal-form" onSubmit={saveStockMovement}>
@@ -586,7 +603,7 @@ export default function App() {
         {inviteLink&&<div className="invite-result"><b>Invitation prête à partager</b><p>Envoyez ce lien à l'employé par WhatsApp ou par e-mail. Il est valable 7 jours et ne peut être utilisé qu'une fois.</p><textarea readOnly value={inviteLink} onFocus={e=>e.target.select()}/><button type="button" className="btn outline full" onClick={copyInviteLink}>Copier le lien d'invitation</button></div>}
       </form>
     </Modal>}
-    {modal==="payment"&&<Modal title="Enregistrer un paiement" onClose={()=>setModal("")}><form className="modal-form" onSubmit={savePayment}><label className="field"><span>Commande à régler</span><select value={paymentForm.order_id} onChange={e=>{const id=e.target.value;const order=orders.find(o=>o.id===id);const paid=payments.filter(p=>p.order_id===id).reduce((a,p)=>a+Number(p.amount),0);setPaymentForm(p=>({...p,order_id:id,amount:order?String(Math.max(0,Number(order.total)-paid)):""}));}} required><option value="">Choisir une commande</option>{orders.filter(o=>o.status!=="cancelled").map(o=>{const paid=payments.filter(p=>p.order_id===o.id).reduce((a,p)=>a+Number(p.amount),0);const due=Math.max(0,Number(o.total)-paid);return due>0?<option key={o.id} value={o.id}>Commande #{o.order_number} · Reste {money(due)}</option>:null;})}</select></label><Field label="Montant reçu (FCFA)" type="number" value={paymentForm.amount} onChange={v=>setPaymentForm(p=>({...p,amount:v}))} required/><label className="field"><span>Mode de paiement</span><select value={paymentForm.payment_method} onChange={e=>setPaymentForm(p=>({...p,payment_method:e.target.value}))}><option value="cash">Espèces</option><option value="mobile_money">Mobile Money</option><option value="card">Carte bancaire</option><option value="bank_transfer">Virement</option><option value="other">Autre</option></select></label><Field label="Référence (facultatif)" value={paymentForm.reference} onChange={v=>setPaymentForm(p=>({...p,reference:v}))}/><div className="modal-actions"><button type="button" className="btn outline" onClick={()=>setModal("")}>Annuler</button><button className="btn primary"><Check size={16}/> Enregistrer</button></div></form></Modal>}
+    {modal==="payment"&&<Modal title="Enregistrer un paiement" onClose={()=>setModal("")}><form className="modal-form" onSubmit={savePayment}><label className="field"><span>Commande à régler</span><select value={paymentForm.order_id} onChange={e=>{const id=e.target.value;const order=orders.find(o=>o.id===id);const paid=payments.filter(p=>p.order_id===id).reduce((a,p)=>a+Number(p.amount),0);setPaymentForm(p=>({...p,order_id:id,amount:order?String(Math.max(0,Number(order.total)-paid)):""}));}} required><option value="">Choisir une commande</option>{orders.filter(o=>o.status!=="cancelled").map(o=>{const paid=payments.filter(p=>p.order_id===o.id).reduce((a,p)=>a+Number(p.amount),0);const due=Math.max(0,Number(o.total)-paid);return due>0?<option key={o.id} value={o.id}>Commande #{o.order_number} · Reste {money(due)}</option>:null;})}</select></label><Field label="Montant reçu (FCFA)" type="number" min="1" step="1" value={paymentForm.amount} onChange={v=>setPaymentForm(p=>({...p,amount:v}))} required/><label className="field"><span>Mode de paiement</span><select value={paymentForm.payment_method} onChange={e=>setPaymentForm(p=>({...p,payment_method:e.target.value}))}><option value="cash">Espèces</option><option value="mobile_money">Mobile Money</option><option value="card">Carte bancaire</option><option value="bank_transfer">Virement</option><option value="other">Autre</option></select></label><Field label="Référence (facultatif)" value={paymentForm.reference} onChange={v=>setPaymentForm(p=>({...p,reference:v}))}/><div className="modal-actions"><button type="button" className="btn outline" onClick={()=>setModal("")}>Annuler</button><button className="btn primary"><Check size={16}/> Enregistrer</button></div></form></Modal>}
     {toast&&<div className="toast"><Check size={17}/>{toast}<button onClick={()=>setToast("")}><X size={15}/></button></div>}
   </div>;
 }
@@ -741,17 +758,28 @@ function OrdersPanel({orders,products,tables,onCreate}) {
   const [notes,setNotes] = useState("");
   const [discount,setDiscount] = useState("0");
   const [saving,setSaving] = useState(false);
+  const [validationError,setValidationError] = useState("");
+  const selectedProduct=products.find(p=>p.id===productId);
+  const fractionalQuantity=isFractionalUnit(selectedProduct?.unit);
   const total = items.reduce((sum,x)=>sum+x.price*x.quantity,0);
   function addItem() {
     const product=products.find(p=>p.id===productId), qty=Number(quantity);
-    if(!product || !Number.isFinite(qty) || qty<=0) return;
-    if(product.track_stock && qty>Number(product.stock_quantity)) return;
+    if(!product) return setValidationError("Choisissez un produit avant de l'ajouter.");
+    if(!Number.isFinite(qty)||qty<=0) return setValidationError("La quantité doit être supérieure à zéro.");
+    if(!isFractionalUnit(product.unit)&&!Number.isInteger(qty)) return setValidationError("Pour ce produit, indiquez une quantité entière. Les fractions sont réservées aux unités comme kg, litre ou mètre.");
+    if(product.track_stock && qty>Number(product.stock_quantity)) return setValidationError("Stock insuffisant. Quantité disponible : "+product.stock_quantity+" "+product.unit+".");
     setItems(old=>{const found=old.find(x=>x.product_id===product.id);return found?old.map(x=>x.product_id===product.id?{...x,quantity:x.quantity+qty}:x):[...old,{product_id:product.id,name:product.name,price:Number(product.sale_price),quantity:qty,unit:product.unit,track_stock:product.track_stock,stock:Number(product.stock_quantity)}];});
-    setProductId("");setQuantity("1");
+    setValidationError("");setProductId("");setQuantity("1");
   }
   async function submit(e) {
     e.preventDefault();
     if(!items.length) return;
+    const discountAmount=Number(discount||0);
+    if(!Number.isFinite(discountAmount)||discountAmount<0||!Number.isInteger(discountAmount)||discountAmount>total) {
+      setValidationError("La remise doit être un montant entier en FCFA, positif ou nul, et ne pas dépasser le total.");
+      return;
+    }
+    setValidationError("");
     setSaving(true);
     const ok=await onCreate({items:items.map(x=>({product_id:x.product_id,quantity:x.quantity})),order_type:orderType,table_id:orderType==="dine_in"?tableId:null,customer_name:customer,customer_phone:phone,notes,discount:Number(discount||0)});
     if(ok){setItems([]);setTableId("");setCustomer("");setPhone("");setNotes("");setDiscount("0");}
@@ -760,13 +788,14 @@ function OrdersPanel({orders,products,tables,onCreate}) {
   return <div className="orders-layout">
     <section className="section-card order-create"><div className="section-head"><div><h2>Nouvelle commande</h2><p>Les prix et les stocks sont vérifiés directement par la base de données.</p></div></div>
       <div className="form-row"><label className="field"><span>Type de commande</span><select value={orderType} onChange={e=>{setOrderType(e.target.value);setTableId("");}}><option value="dine_in">Sur place</option><option value="takeaway">À emporter</option><option value="delivery">Livraison</option></select></label>{orderType==="dine_in"&&<label className="field"><span>Table (facultatif)</span><select value={tableId} onChange={e=>setTableId(e.target.value)}><option value="">Sans table</option>{tables.filter(t=>t.status==="available").map(t=><option key={t.id} value={t.id}>{t.table_name} · {t.capacity} places</option>)}</select></label>}</div>
-      <div className="form-row"><label className="field"><span>Produit</span><select value={productId} onChange={e=>setProductId(e.target.value)}><option value="">Choisir un produit</option>{products.map(p=><option key={p.id} value={p.id}>{p.name} — {money(p.sale_price)}{p.track_stock?` (stock ${p.stock_quantity})`:""}</option>)}</select></label><label className="field"><span>Quantité</span><input type="number" min="0.01" step="0.01" value={quantity} onChange={e=>setQuantity(e.target.value)}/></label></div>
+      <div className="form-row"><label className="field"><span>Produit</span><select value={productId} onChange={e=>setProductId(e.target.value)}><option value="">Choisir un produit</option>{products.map(p=><option key={p.id} value={p.id}>{p.name} — {money(p.sale_price)}{p.track_stock?` (stock ${p.stock_quantity})`:""}</option>)}</select></label><label className="field"><span>Quantité</span><input type="number" min={fractionalQuantity?"0.01":"1"} step={fractionalQuantity?"0.01":"1"} value={quantity} onChange={e=>setQuantity(e.target.value)}/></label></div>
       <button className="btn outline" type="button" onClick={addItem} disabled={!productId}>Ajouter à la commande <Plus size={16}/></button>
+      {validationError&&<div className="alert error">{validationError}</div>}
       {items.length>0&&<div className="cart-list">{items.map(x=><div className="cart-row" key={x.product_id}><div><b>{x.name}</b><small>{x.quantity} × {money(x.price)}</small></div><strong>{money(x.price*x.quantity)}</strong><button className="icon-btn danger" type="button" onClick={()=>setItems(old=>old.filter(i=>i.product_id!==x.product_id))}><Trash2 size={15}/></button></div>)}</div>}
       <div className="form-row"><Field label="Nom du client (facultatif)" value={customer} onChange={setCustomer}/><Field label="Téléphone (facultatif)" value={phone} onChange={setPhone}/></div>
-      <div className="form-row"><Field label="Remise (FCFA)" type="number" value={discount} onChange={setDiscount}/><Field label="Note (facultatif)" value={notes} onChange={setNotes}/></div>
+      <div className="form-row"><Field label="Remise (FCFA)" type="number" min="0" step="1" value={discount} onChange={setDiscount}/><Field label="Note (facultatif)" value={notes} onChange={setNotes}/></div>
       <div className="order-total"><span>Total estimé</span><b>{money(Math.max(0,total-Number(discount||0)))}</b></div>
-      <button className="btn primary full" disabled={saving||!items.length||Number(discount)>total} onClick={submit}>{saving?"Enregistrement…":"Enregistrer la commande"}</button>
+      <button className="btn primary full" disabled={saving||!items.length||Number(discount)<0||!Number.isInteger(Number(discount||0))||Number(discount)>total} onClick={submit}>{saving?"Enregistrement…":"Enregistrer la commande"}</button>
     </section>
     <section className="section-card"><div className="section-head"><div><h2>Commandes récentes</h2><p>Les 8 dernières commandes enregistrées.</p></div></div>{!orders.length?<Empty icon={ShoppingBag} title="Aucune commande" text="Les commandes enregistrées apparaîtront ici."/>:<div className="simple-list">{orders.map(o=><div className="simple-row" key={o.id}><div className="recent-icon"><ShoppingBag size={17}/></div><div className="recent-info"><b>Commande #{o.order_number||String(o.id).slice(0,8)}</b><small>{o.customer_name||({dine_in:"Sur place",takeaway:"À emporter",delivery:"Livraison"}[o.order_type]||"Commande")} · {dateLabel(o.created_at)}</small></div><div className="recent-right"><b>{money(o.total)}</b><small className={`status ${o.status}`}>{o.status}</small></div></div>)}</div>}</section>
   </div>;
