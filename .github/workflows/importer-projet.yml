@@ -24,11 +24,9 @@ jobs:
           unzip -q NewTBVJMT_GESTION_source_v2-1.zip -d /tmp/tbvjmt
           test -d /tmp/tbvjmt/tbvjmt-gestion
           rsync -a --exclude='.env' /tmp/tbvjmt/tbvjmt-gestion/ ./
-          rm -rf .git
 
       - name: Publier les fichiers extraits
         run: |
-          git init
           git add -A
           if git diff --cached --quiet; then
             echo "Aucun changement à publier."
