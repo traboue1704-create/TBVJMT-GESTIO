@@ -38,6 +38,8 @@ export default function BeverageManagement({ maquis, products, staff, onRefresh,
   const [promotionForm, setPromotionForm] = useState({id:"",product_id:"",quantity_required:"3",promotional_price:"1000",starts_at:"",ends_at:"",active:true});
 
   const beverageProducts = useMemo(() => products.filter(p => p.is_beverage && p.active), [products]);
+  const returnableProducts = useMemo(() => products.filter(p => p.is_beverage && p.container_type==="returnable" && (p.active || Number(balances.find(b=>b.product_id===p.id)?.empty_quantity||0)>0)), [products,balances]);
+  const containerProducts = useMemo(() => products.filter(p => p.is_beverage && p.container_type==="returnable" && (p.active || Number(balances.find(b=>b.product_id===p.id)?.empty_quantity||0)>0)), [products,balances]);
   const selectedBeverage = beverageProducts.find(p => p.id === beverageForm.product_id);
   const deliveryProduct = beverageProducts.find(p => p.id === deliveryForm.product_id);
   const deliveryPackaging = packagings.find(p => p.id === deliveryForm.packaging_id && p.product_id === deliveryForm.product_id);
@@ -133,6 +135,8 @@ export default function BeverageManagement({ maquis, products, staff, onRefresh,
   }
 
   async function disableBeverage(product) {
+    const emptyBalance = Number(balances.find(b=>b.product_id===product.id)?.empty_quantity||0);
+    if (emptyBalance > 0) return onNotify("Retournez d'abord les "+emptyBalance+" bouteille(s) vide(s) de ce produit au fournisseur.");
     if (!window.confirm("Retirer « "+product.name+" » de la gestion des boissons ? Son stock et son historique seront conservés.")) return;
     await runSave(async () => {
       const {error} = await supabase.from("products").update({is_beverage:false,container_type:"none"}).eq("id",product.id).eq("maquis_id",maquis.id);
@@ -278,7 +282,7 @@ export default function BeverageManagement({ maquis, products, staff, onRefresh,
         <div className="stat-card"><span className="stat-label">Bouteilles vides</span><strong>{balances.reduce((n,b)=>n+Number(b.empty_quantity),0)}</strong><small>À remettre aux fournisseurs</small></div>
       </div>
       <section className="section-card"><div className="section-head"><div><h2>Solde des contenants vides</h2><p>Les bouteilles consignées sont suivies séparément des canettes jetables.</p></div></div>
-        {!beverageProducts.length ? <p className="muted">Configurez d'abord vos produits dans « Produits et conditionnements ».</p> : <div className="simple-list">{beverageProducts.map(p=>{const b=balances.find(x=>x.product_id===p.id);return <div className="simple-row" key={p.id}><div className="recent-info"><b>{p.name}</b><small>{p.container_type==="returnable"?"Bouteilles consignées":p.container_type==="disposable"?"Contenant jetable":"Sans suivi de contenant"}</small></div><div className="recent-right"><b>{p.container_type==="returnable"?Number(b?.empty_quantity||0)+" "+p.unit+" vide(s)":"—"}</b></div></div>})}</div>}
+        {!beverageProducts.length ? <p className="muted">Configurez d'abord vos produits dans « Produits et conditionnements ».</p> : <div className="simple-list">{containerProducts.map(p=>{const b=balances.find(x=>x.product_id===p.id);return <div className="simple-row" key={p.id}><div className="recent-info"><b>{p.name}</b><small>{p.container_type==="returnable"?"Bouteilles consignées":p.container_type==="disposable"?"Contenant jetable":"Sans suivi de contenant"}</small></div><div className="recent-right"><b>{p.container_type==="returnable"?Number(b?.empty_quantity||0)+" "+p.unit+" vide(s)":"—"}</b></div></div>})}</div>}
       </section>
       <section className="section-card"><div className="section-head"><div><h2>Derniers approvisionnements</h2><p>Les 10 dernières livraisons enregistrées.</p></div><button className="btn outline" onClick={()=>setTab("purchases")}>Voir l'historique</button></div>
         {!deliveries.length?<p className="muted">Aucun approvisionnement enregistré.</p>:<div className="simple-list">{deliveries.slice(0,10).map(d=>{const s=suppliers.find(x=>x.id===d.supplier_id);const item=deliveryItems.find(x=>x.delivery_id===d.id);return <div className="simple-row" key={d.id}><div className="recent-info"><b>{s?.name||"Fournisseur"} · {item?.product_name||"Boisson"}</b><small>{dateLabel(d.delivery_date)} · {item?.package_quantity||"—"} {item?.packaging_name||"conditionnement"}</small></div><div className="recent-right"><b>{money(d.goods_total)}</b>{isManager&&products.find(p=>p.id===item?.product_id)?.container_type==="returnable"&&<small>Consigne payée : {money(d.deposit_paid)} · récupérée : {money(d.deposit_recovered)}</small>}</div></div>})}</div>}
@@ -355,7 +359,7 @@ export default function BeverageManagement({ maquis, products, staff, onRefresh,
       <section className="section-card"><div className="section-head"><div><h2>Retourner des bouteilles vides</h2><p>Enregistrez les bouteilles remises au dépôt et les bouteilles pleines reçues en échange.</p></div></div>
         <form className="form-stack" onSubmit={saveReturn}>
           <label className="field"><span>Fournisseur</span><select value={returnForm.supplier_id} onChange={e=>setReturnForm(f=>({...f,supplier_id:e.target.value}))} required><option value="">Choisir un fournisseur</option>{suppliers.map(s=><option key={s.id} value={s.id}>{s.name}{!s.active?" (désactivé)":""}</option>)}</select></label>
-          <label className="field"><span>Boisson concernée</span><select value={returnForm.product_id} onChange={e=>setReturnForm(f=>({...f,product_id:e.target.value,empty_quantity:""}))} required><option value="">Choisir une boisson</option>{beverageProducts.filter(p=>p.container_type==="returnable").map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+          <label className="field"><span>Boisson concernée</span><select value={returnForm.product_id} onChange={e=>setReturnForm(f=>({...f,product_id:e.target.value,empty_quantity:""}))} required><option value="">Choisir une boisson</option>{returnableProducts.map(p=><option key={p.id} value={p.id}>{p.name}{!p.active?" (inactif)":""}</option>)}</select></label>
           <div className="alert success">Bouteilles vides disponibles : <b>{returnBalance}</b></div>
           <label className="field"><span>Nombre de bouteilles vides remises</span><input type="number" min="1" max={returnBalance} step="1" value={returnForm.empty_quantity} onChange={e=>setReturnForm(f=>({...f,empty_quantity:e.target.value}))} required/></label>
           <label className="field"><span>Bouteilles pleines reçues en échange</span><input type="number" min="0" step="1" value={returnForm.full_units_received} onChange={e=>setReturnForm(f=>({...f,full_units_received:e.target.value}))}/><small className="form-hint">Ces bouteilles seront ajoutées au stock. Mettez 0 si le fournisseur ne livre pas encore les pleines.</small></label>
