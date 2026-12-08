@@ -394,6 +394,8 @@ export default function App() {
   const filteredProducts = products.filter(p => `${p.name} ${p.sku||""}`.toLowerCase().includes(search.toLowerCase()));
 
   async function createOrder(order) {
+    const discount=Number(order.discount||0);
+    if(!Number.isFinite(discount)||discount<0||!Number.isInteger(discount)) { notify("La remise doit être un montant positif ou nul en FCFA, sans décimales."); return false; }
     try {
       const { data, error } = await supabase.rpc("create_maquis_order", {
         p_maquis_id: maquis.id,
@@ -417,14 +419,14 @@ export default function App() {
 
   async function saveProduct(e) {
     e.preventDefault();
-    const salePrice=Number(productForm.sale_price), costPrice=Number(productForm.cost_price);
-    const stockQuantity=Number(productForm.stock_quantity), threshold=Number(productForm.low_stock_threshold);
+    const salePrice=Number(productForm.sale_price), costPrice=Number(productForm.cost_price||0);
+    const stockQuantity=Number(productForm.stock_quantity||0), threshold=Number(productForm.low_stock_threshold||0);
     const fractional=isFractionalUnit(productForm.unit);
     if(!productForm.name.trim()) return notify("Indiquez le nom du produit.");
     if(productForm.sale_price===""||!Number.isFinite(salePrice)||salePrice<=0||!Number.isInteger(salePrice)) return notify("Le prix de vente doit être un montant positif en FCFA, sans décimales.");
-    if(productForm.cost_price===""||!Number.isFinite(costPrice)||costPrice<0||!Number.isInteger(costPrice)) return notify("Le prix d'achat doit être un montant positif ou nul en FCFA, sans décimales.");
-    if(productForm.stock_quantity===""||!Number.isFinite(stockQuantity)||stockQuantity<0||(!fractional&&!Number.isInteger(stockQuantity))) return notify(fractional?"La quantité en stock doit être positive ou nulle.":"La quantité en stock doit être un nombre entier positif ou nul pour cette unité.");
-    if(productForm.low_stock_threshold===""||!Number.isFinite(threshold)||threshold<0||(!fractional&&!Number.isInteger(threshold))) return notify("Le seuil d'alerte doit être positif ou nul et respecter l'unité du produit.");
+    if(!Number.isFinite(costPrice)||costPrice<0||!Number.isInteger(costPrice)) return notify("Le prix d'achat doit être un montant positif ou nul en FCFA, sans décimales.");
+    if(!Number.isFinite(stockQuantity)||stockQuantity<0||(!fractional&&!Number.isInteger(stockQuantity))) return notify(fractional?"La quantité en stock doit être positive ou nulle.":"La quantité en stock doit être un nombre entier positif ou nul pour cette unité.");
+    if(!Number.isFinite(threshold)||threshold<0||(!fractional&&!Number.isInteger(threshold))) return notify("Le seuil d'alerte doit être positif ou nul et respecter l'unité du produit.");
     const payload = {
       maquis_id:maquis.id, name:productForm.name.trim(), category_id:productForm.category_id||null,
       sku:productForm.sku.trim()||null, unit:productForm.unit||"unité",
