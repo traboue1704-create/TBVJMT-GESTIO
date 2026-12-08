@@ -128,3 +128,5 @@
 .pwa-prompt-card>small{display:block;margin:-8px 0 17px;color:#777;font-size:12px;line-height:1.5}
 .pwa-prompt-later{margin-top:12px;padding:8px 16px;border:0;background:transparent;color:#777;font:600 13px inherit;cursor:pointer}
 @media(max-width:480px){.pwa-prompt-card{padding:27px 20px 18px;border-radius:17px}.pwa-prompt-card h2{font-size:21px}.pwa-prompt-card p{font-size:13px}}
+
+/* Styles du prompt PWA — version 2 */
