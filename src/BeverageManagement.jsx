@@ -31,7 +31,7 @@ export default function BeverageManagement({ maquis, products, staff, onRefresh,
   const [deliveriesVisible, setDeliveriesVisible] = useState(20);
   const [returnsVisible, setReturnsVisible] = useState(20);
   const [supplierForm, setSupplierForm] = useState({id:"",name:"",phone:"",address:"",notes:""});
-  const [packagingForm, setPackagingForm] = useState({product_id:"",name:"",units_per_package:"12",sale_price:""});
+  const [packagingForm, setPackagingForm] = useState({id:"",product_id:"",name:"",units_per_package:"12",sale_price:""});
   const [beverageForm, setBeverageForm] = useState({product_id:"",unit:"bouteille",container_type:"returnable"});
   const [deliveryForm, setDeliveryForm] = useState({supplier_id:"",product_id:"",packaging_id:"",delivery_date:new Date().toISOString().slice(0,10),reference:"",package_quantity:"1",purchase_total:"",deposit_paid:"0",deposit_recovered:"0",empty_bottles_returned:"0",notes:""});
   const [returnForm, setReturnForm] = useState({supplier_id:"",product_id:"",empty_quantity:"",full_units_received:"0",return_mode:"exchange",deposit_recovered:"0",notes:""});
@@ -167,10 +167,14 @@ export default function BeverageManagement({ maquis, products, staff, onRefresh,
     const salePrice = packagingForm.sale_price === "" ? null : Number(packagingForm.sale_price);
     if (!packagingForm.product_id || !packagingForm.name.trim() || !Number.isInteger(count) || count < 1 || (salePrice !== null && (!Number.isInteger(salePrice) || salePrice <= 0))) return onNotify("Vérifiez le produit, le nom, le nombre d'unités et le prix de vente du conditionnement.");
     await runSave(async () => {
-      const {error} = await supabase.from("product_packagings").insert({maquis_id:maquis.id,product_id:packagingForm.product_id,name:packagingForm.name.trim(),units_per_package:count,sale_price:salePrice});
+      const payload = {maquis_id:maquis.id,product_id:packagingForm.product_id,name:packagingForm.name.trim(),units_per_package:count,sale_price:salePrice};
+      const query = packagingForm.id
+        ? supabase.from("product_packagings").update(payload).eq("id",packagingForm.id).eq("maquis_id",maquis.id)
+        : supabase.from("product_packagings").insert(payload);
+      const {error} = await query;
       if (error) throw error;
-      setPackagingForm(f=>({...f,name:"",units_per_package:"12",sale_price:""}));
-    }, "Conditionnement ajouté.");
+      setPackagingForm({id:"",product_id:"",name:"",units_per_package:"12",sale_price:""});
+    }, packagingForm.id ? "Conditionnement modifié." : "Conditionnement ajouté.");
   }
 
   async function togglePackaging(packaging) {
@@ -296,9 +300,9 @@ export default function BeverageManagement({ maquis, products, staff, onRefresh,
           <label className="field"><span>Nom du conditionnement</span><input value={packagingForm.name} onChange={e=>setPackagingForm(f=>({...f,name:e.target.value}))} placeholder="Ex. Casier, carton, pack" required/></label>
           <label className="field"><span>Nombre d'unités par conditionnement</span><input type="number" min="1" step="1" value={packagingForm.units_per_package} onChange={e=>setPackagingForm(f=>({...f,units_per_package:e.target.value}))} required/></label>
           <label className="field"><span>Prix de vente du conditionnement (FCFA, facultatif)</span><input type="number" min="1" step="1" value={packagingForm.sale_price} onChange={e=>setPackagingForm(f=>({...f,sale_price:e.target.value}))} placeholder="Vide = prix unitaire × quantité"/><small className="form-hint">Vous pouvez fixer un prix spécial pour le casier ou le carton. Sinon, le logiciel calcule le prix avec le tarif à l'unité.</small></label>
-          <button className="btn primary" disabled={saving||!packagingForm.product_id}>Ajouter le conditionnement</button>
+          <div className="row"><button className="btn primary" disabled={saving||!packagingForm.product_id}>{packagingForm.id?"Enregistrer les modifications":"Ajouter le conditionnement"}</button>{packagingForm.id&&<button type="button" className="btn outline" onClick={()=>setPackagingForm({id:"",product_id:"",name:"",units_per_package:"12",sale_price:""})}>Annuler</button>}</div>
         </form>
-        <div className="simple-list">{packagings.map(pk=>{const p=products.find(x=>x.id===pk.product_id);return <div className="simple-row" key={pk.id}><div className="recent-info"><b>{p?.name||"Produit"} · {pk.name}</b><small>{pk.units_per_package} unités par {pk.name}{pk.sale_price? " · Vente : "+money(pk.sale_price):" · Prix calculé à l'unité"}</small></div><button className="btn outline" onClick={()=>togglePackaging(pk)} disabled={saving}>{pk.active?"Désactiver":"Réactiver"}</button></div>})}</div>
+        <div className="simple-list">{packagings.map(pk=>{const p=products.find(x=>x.id===pk.product_id);return <div className="simple-row" key={pk.id}><div className="recent-info"><b>{p?.name||"Produit"} · {pk.name}</b><small>{pk.units_per_package} unités par {pk.name}{pk.sale_price? " · Vente : "+money(pk.sale_price):" · Prix calculé à l'unité"}</small></div><div className="row"><button className="btn outline" onClick={()=>setPackagingForm({id:pk.id,product_id:pk.product_id,name:pk.name,units_per_package:String(pk.units_per_package),sale_price:pk.sale_price?String(pk.sale_price):""})}>Modifier</button><button className="btn outline" onClick={()=>togglePackaging(pk)} disabled={saving}>{pk.active?"Désactiver":"Réactiver"}</button></div></div>})}</div>
       </section>
       <section className="section-card"><div className="section-head"><div><h2>Boissons configurées</h2><p>Les stocks restent enregistrés en unités de base.</p></div></div>
         {!beverageProducts.length?<p className="muted">Aucune boisson configurée.</p>:<div className="simple-list">{beverageProducts.map(p=><div className="simple-row" key={p.id}><div className="recent-info"><b>{p.name}</b><small>{p.stock_quantity} {p.unit} · {p.container_type==="returnable"?"Consignée":p.container_type==="disposable"?"Jetable":"Sans contenant"}</small></div><button className="btn outline" onClick={()=>disableBeverage(p)}>Retirer</button></div>)}</div>}
