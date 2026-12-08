@@ -45,3 +45,33 @@
 .report-loading{min-height:210px;display:flex;align-items:center;justify-content:center;gap:12px;color:#888a81;font-size:11px}
 @media(max-width:800px){.reports-grid{grid-template-columns:1fr}.report-stats{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:470px){.report-period{width:100%}.report-secondary{gap:16px}.report-stats .stat-card strong{font-size:18px}}
+
+
+/* Super Admin */
+.admin-shell{min-height:100vh;background:#f7f7f3}
+.admin-topbar{height:76px;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 5vw}
+.admin-topbar .brand-mark{display:flex;align-items:center;gap:10px;font-size:13px}
+.admin-user{display:flex;align-items:center;gap:14px}
+.admin-chip{font-size:9px;letter-spacing:.12em;font-weight:800;color:#a65b2b;background:#fff1e7;border:1px solid #f4dfcf;padding:7px 10px;border-radius:20px}
+.admin-content{max-width:1400px;margin:0 auto;padding:35px 5vw 25px}
+.admin-welcome{margin-bottom:20px}
+.admin-welcome h2{font:800 26px Manrope,sans-serif;letter-spacing:-.04em;margin:7px 0 5px}
+.admin-welcome p{font-size:12px;color:#85877e;margin:0}
+.admin-stats{margin-bottom:18px}
+.admin-list-card{min-height:300px}
+.admin-toolbar{display:flex;justify-content:space-between;gap:12px;margin:12px 0 18px}
+.admin-toolbar .searchbox{flex:1;max-width:520px}
+.admin-maquis-list{display:grid}
+.admin-maquis-row{display:grid;grid-template-columns:minmax(220px,1.3fr) minmax(140px,.7fr) minmax(190px,.9fr);gap:18px;align-items:center;padding:17px 0;border-top:1px solid #f0f0eb}
+.admin-maquis-main{display:flex;align-items:center;gap:11px;min-width:0}
+.admin-maquis-main>div:last-child{min-width:0}
+.admin-maquis-main b{display:block;font-size:12px;color:#35372f}
+.admin-maquis-main small,.admin-maquis-status small{display:block;font-size:9px;color:#92948b;margin-top:5px;line-height:1.4}
+.admin-maquis-status{display:grid;justify-items:start;gap:5px}
+.admin-maquis-actions{display:grid;grid-template-columns:1fr;gap:7px}
+.admin-maquis-actions .field{gap:5px}
+.admin-maquis-actions .field span{font-size:9px}
+.admin-maquis-actions .field input{height:34px}
+.admin-maquis-actions .btn{height:34px;font-size:10px}
+@media(max-width:850px){.admin-maquis-row{grid-template-columns:1fr 1fr}.admin-maquis-actions{grid-column:1/-1;grid-template-columns:1fr 1fr}.admin-maquis-actions .field{grid-column:1/-1}}
+@media(max-width:560px){.admin-topbar{padding:0 17px}.admin-content{padding:24px 15px}.admin-welcome h2{font-size:22px}.admin-toolbar{flex-direction:column}.admin-toolbar .searchbox{width:100%;max-width:none}.admin-toolbar .report-period{width:100%}.admin-stats{grid-template-columns:repeat(2,1fr)}.admin-maquis-row{grid-template-columns:1fr;gap:10px}.admin-maquis-actions{grid-template-columns:1fr}.admin-maquis-actions .field,.admin-maquis-actions .btn{grid-column:auto}.admin-user{gap:7px}.admin-chip{display:none}.admin-user .btn{padding:0 10px;font-size:9px}}
