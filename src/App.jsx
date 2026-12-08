@@ -758,19 +758,28 @@ function OrdersPanel({orders,products,tables,onCreate}) {
   const [notes,setNotes] = useState("");
   const [discount,setDiscount] = useState("0");
   const [saving,setSaving] = useState(false);
+  const [validationError,setValidationError] = useState("");
   const selectedProduct=products.find(p=>p.id===productId);
   const fractionalQuantity=isFractionalUnit(selectedProduct?.unit);
   const total = items.reduce((sum,x)=>sum+x.price*x.quantity,0);
   function addItem() {
     const product=products.find(p=>p.id===productId), qty=Number(quantity);
-    if(!product || !Number.isFinite(qty) || qty<=0 || (!isFractionalUnit(product.unit)&&!Number.isInteger(qty))) return;
-    if(product.track_stock && qty>Number(product.stock_quantity)) return;
+    if(!product) return setValidationError("Choisissez un produit avant de l'ajouter.");
+    if(!Number.isFinite(qty)||qty<=0) return setValidationError("La quantité doit être supérieure à zéro.");
+    if(!isFractionalUnit(product.unit)&&!Number.isInteger(qty)) return setValidationError("Pour ce produit, indiquez une quantité entière. Les fractions sont réservées aux unités comme kg, litre ou mètre.");
+    if(product.track_stock && qty>Number(product.stock_quantity)) return setValidationError("Stock insuffisant. Quantité disponible : "+product.stock_quantity+" "+product.unit+".");
     setItems(old=>{const found=old.find(x=>x.product_id===product.id);return found?old.map(x=>x.product_id===product.id?{...x,quantity:x.quantity+qty}:x):[...old,{product_id:product.id,name:product.name,price:Number(product.sale_price),quantity:qty,unit:product.unit,track_stock:product.track_stock,stock:Number(product.stock_quantity)}];});
-    setProductId("");setQuantity("1");
+    setValidationError("");setProductId("");setQuantity("1");
   }
   async function submit(e) {
     e.preventDefault();
     if(!items.length) return;
+    const discountAmount=Number(discount||0);
+    if(!Number.isFinite(discountAmount)||discountAmount<0||!Number.isInteger(discountAmount)||discountAmount>total) {
+      setValidationError("La remise doit être un montant entier en FCFA, positif ou nul, et ne pas dépasser le total.");
+      return;
+    }
+    setValidationError("");
     setSaving(true);
     const ok=await onCreate({items:items.map(x=>({product_id:x.product_id,quantity:x.quantity})),order_type:orderType,table_id:orderType==="dine_in"?tableId:null,customer_name:customer,customer_phone:phone,notes,discount:Number(discount||0)});
     if(ok){setItems([]);setTableId("");setCustomer("");setPhone("");setNotes("");setDiscount("0");}
@@ -781,11 +790,12 @@ function OrdersPanel({orders,products,tables,onCreate}) {
       <div className="form-row"><label className="field"><span>Type de commande</span><select value={orderType} onChange={e=>{setOrderType(e.target.value);setTableId("");}}><option value="dine_in">Sur place</option><option value="takeaway">À emporter</option><option value="delivery">Livraison</option></select></label>{orderType==="dine_in"&&<label className="field"><span>Table (facultatif)</span><select value={tableId} onChange={e=>setTableId(e.target.value)}><option value="">Sans table</option>{tables.filter(t=>t.status==="available").map(t=><option key={t.id} value={t.id}>{t.table_name} · {t.capacity} places</option>)}</select></label>}</div>
       <div className="form-row"><label className="field"><span>Produit</span><select value={productId} onChange={e=>setProductId(e.target.value)}><option value="">Choisir un produit</option>{products.map(p=><option key={p.id} value={p.id}>{p.name} — {money(p.sale_price)}{p.track_stock?` (stock ${p.stock_quantity})`:""}</option>)}</select></label><label className="field"><span>Quantité</span><input type="number" min={fractionalQuantity?"0.01":"1"} step={fractionalQuantity?"0.01":"1"} value={quantity} onChange={e=>setQuantity(e.target.value)}/></label></div>
       <button className="btn outline" type="button" onClick={addItem} disabled={!productId}>Ajouter à la commande <Plus size={16}/></button>
+      {validationError&&<div className="alert error">{validationError}</div>}
       {items.length>0&&<div className="cart-list">{items.map(x=><div className="cart-row" key={x.product_id}><div><b>{x.name}</b><small>{x.quantity} × {money(x.price)}</small></div><strong>{money(x.price*x.quantity)}</strong><button className="icon-btn danger" type="button" onClick={()=>setItems(old=>old.filter(i=>i.product_id!==x.product_id))}><Trash2 size={15}/></button></div>)}</div>}
       <div className="form-row"><Field label="Nom du client (facultatif)" value={customer} onChange={setCustomer}/><Field label="Téléphone (facultatif)" value={phone} onChange={setPhone}/></div>
       <div className="form-row"><Field label="Remise (FCFA)" type="number" min="0" step="1" value={discount} onChange={setDiscount}/><Field label="Note (facultatif)" value={notes} onChange={setNotes}/></div>
       <div className="order-total"><span>Total estimé</span><b>{money(Math.max(0,total-Number(discount||0)))}</b></div>
-      <button className="btn primary full" disabled={saving||!items.length||Number(discount)>total} onClick={submit}>{saving?"Enregistrement…":"Enregistrer la commande"}</button>
+      <button className="btn primary full" disabled={saving||!items.length||Number(discount)<0||!Number.isInteger(Number(discount||0))||Number(discount)>total} onClick={submit}>{saving?"Enregistrement…":"Enregistrer la commande"}</button>
     </section>
     <section className="section-card"><div className="section-head"><div><h2>Commandes récentes</h2><p>Les 8 dernières commandes enregistrées.</p></div></div>{!orders.length?<Empty icon={ShoppingBag} title="Aucune commande" text="Les commandes enregistrées apparaîtront ici."/>:<div className="simple-list">{orders.map(o=><div className="simple-row" key={o.id}><div className="recent-icon"><ShoppingBag size={17}/></div><div className="recent-info"><b>Commande #{o.order_number||String(o.id).slice(0,8)}</b><small>{o.customer_name||({dine_in:"Sur place",takeaway:"À emporter",delivery:"Livraison"}[o.order_type]||"Commande")} · {dateLabel(o.created_at)}</small></div><div className="recent-right"><b>{money(o.total)}</b><small className={`status ${o.status}`}>{o.status}</small></div></div>)}</div>}</section>
   </div>;
