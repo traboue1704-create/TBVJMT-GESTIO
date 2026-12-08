@@ -616,23 +616,33 @@ export default function App() {
       setStockForm({product_id:"",movement_type:"in",quantity:"",unit_cost:"",reason:""});
       await loadData();
       notify("Mouvement de stock enregistré. Le stock a été actualisé.");
-    } catch(error) { notify(error.message||"Impossible d'enregistrer le mouvement."); }
+    } catch(error) { notifyError(error, "Impossible d'enregistrer le mouvement."); }
   }
 
   async function savePayment(e) {
     e.preventDefault();
-    const order=orders.find(o=>o.id===paymentForm.order_id);
-    const amount=Number(paymentForm.amount);
-    if(!order||paymentForm.amount===""||!Number.isFinite(amount)||amount<=0||!Number.isInteger(amount)) return notify("Le montant reçu doit être positif en FCFA, sans décimales.");
-    const {data:orderPayments,error:paymentsError}=await supabase.from("payments").select("amount").eq("maquis_id",maquis.id).eq("order_id",order.id);
-    if(paymentsError) return notifyError(paymentsError, "Impossible de vérifier les paiements déjà reçus. Réessayez.");
-    const already=(orderPayments||[]).reduce((sum,p)=>sum+Number(p.amount),0);
-    const remaining=Number(order.total)-already;
-    if(amount>remaining) return notify("Le montant dépasse le reste à payer ("+money(Math.max(0,remaining))+").");
-    const {error}=await supabase.from("payments").insert({maquis_id:maquis.id,order_id:order.id,amount,payment_method:paymentForm.payment_method,reference:paymentForm.reference.trim()||null,received_by:session.user.id});
-    if(error) return notifyError(error);
-    if(amount>=remaining){const result=await supabase.from("orders").update({status:"paid"}).eq("id",order.id).eq("maquis_id",maquis.id);if(result.error) notifyError(result.error, "Paiement enregistré, mais le statut de la commande n'a pas pu être actualisé.");}
-    setModal("");setPaymentForm({order_id:"",amount:"",payment_method:"cash",reference:""});notify("Paiement enregistré.");await loadData();
+    try {
+      const order=orders.find(o=>o.id===paymentForm.order_id);
+      const amount=Number(paymentForm.amount);
+      if(!order||paymentForm.amount===""||!Number.isFinite(amount)||amount<=0||!Number.isInteger(amount)) return notify("Le montant reçu doit être positif en FCFA, sans décimales.");
+      const {data:orderPayments,error:paymentsError}=await supabase.from("payments").select("amount").eq("maquis_id",maquis.id).eq("order_id",order.id);
+      if(paymentsError) return notifyError(paymentsError, "Impossible de vérifier les paiements déjà reçus. Réessayez.");
+      const already=(orderPayments||[]).reduce((sum,p)=>sum+Number(p.amount),0);
+      const remaining=Number(order.total)-already;
+      if(amount>remaining) return notify("Le montant dépasse le reste à payer ("+money(Math.max(0,remaining))+").");
+      const {error}=await supabase.from("payments").insert({maquis_id:maquis.id,order_id:order.id,amount,payment_method:paymentForm.payment_method,reference:paymentForm.reference.trim()||null,received_by:session.user.id});
+      if(error) return notifyError(error, "Impossible d'enregistrer le paiement.");
+      let statusWarning = "";
+      if(amount>=remaining) {
+        const result=await supabase.from("orders").update({status:"paid"}).eq("id",order.id).eq("maquis_id",maquis.id);
+        if(result.error) statusWarning = "Paiement enregistré, mais le statut de la commande n'a pas pu être actualisé. Actualisez les données ou réessayez.";
+      }
+      setModal("");setPaymentForm({order_id:"",amount:"",payment_method:"cash",reference:""});
+      await loadData();
+      notify(statusWarning || "Paiement enregistré.");
+    } catch(error) {
+      notifyError(error, "Le paiement n'a pas pu être enregistré. Vérifiez votre connexion puis réessayez.");
+    }
   }
   if (authLoading) return <div className="splash"><div className="splash-logo"><Utensils/></div><b>TBVJMT GESTION</b><span>Chargement de votre espace…</span></div>;
   if (!session) return <AuthScreen/>;
