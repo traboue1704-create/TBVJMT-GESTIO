@@ -115,3 +115,16 @@
 @media(max-width:1050px){.beverage-summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:760px){.beverage-grid{grid-template-columns:1fr}.beverage-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.beverage-tabs .btn{width:100%;padding:0 9px;font-size:10px}}
 @media(max-width:430px){.beverage-summary-grid{grid-template-columns:1fr 1fr;gap:8px}.beverage-summary-grid .stat-card{padding:13px;min-height:110px}.beverage-summary-grid .stat-card strong{font-size:20px}.beverage-tabs{grid-template-columns:1fr 1fr}}
+
+
+/* Fenêtre d'installation PWA affichée à l'ouverture */
+.pwa-prompt-backdrop{position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(20,24,30,.58);backdrop-filter:blur(4px)}
+.pwa-prompt-card{position:relative;width:min(100%,420px);padding:30px 26px 22px;border:1px solid #eee8df;border-radius:20px;background:#fff;box-shadow:0 24px 80px rgba(0,0,0,.24);text-align:center;color:#242424}
+.pwa-prompt-close{position:absolute;top:13px;right:13px;width:34px;height:34px;border:0;border-radius:50%;background:#f4f2ef;color:#666;display:grid;place-items:center;cursor:pointer}
+.pwa-prompt-icon{width:58px;height:58px;margin:0 auto 17px;border-radius:17px;background:#fff1df;color:#e97820;display:grid;place-items:center}
+.pwa-prompt-card .eyebrow{display:block;margin-bottom:7px}
+.pwa-prompt-card h2{margin:0 0 10px;font-size:23px;line-height:1.2;color:#202020}
+.pwa-prompt-card p{margin:0 0 20px;color:#777;font-size:14px;line-height:1.6}
+.pwa-prompt-card>small{display:block;margin:-8px 0 17px;color:#777;font-size:12px;line-height:1.5}
+.pwa-prompt-later{margin-top:12px;padding:8px 16px;border:0;background:transparent;color:#777;font:600 13px inherit;cursor:pointer}
+@media(max-width:480px){.pwa-prompt-card{padding:27px 20px 18px;border-radius:17px}.pwa-prompt-card h2{font-size:21px}.pwa-prompt-card p{font-size:13px}}
