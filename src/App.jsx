@@ -464,7 +464,7 @@ export default function App() {
             {!staffInvitations.length?<Empty icon={Mail} title="Aucune invitation" text="Les invitations envoyées apparaîtront ici."/>:<div className="simple-list">{staffInvitations.map(inv=><div className="simple-row" key={inv.id}><div className="recent-icon"><Mail size={17}/></div><div className="recent-info"><b>{inv.full_name}</b><small>{inv.email} · {{manager:"Gérant",server:"Serveur",cashier:"Caissier",stock_manager:"Responsable du stock"}[inv.role]||inv.role}</small></div><div className="recent-right"><span className={"active-pill "+(inv.status==="pending"&&new Date(inv.expires_at)>new Date()?"on":"off")}>{inv.status==="pending"&&new Date(inv.expires_at)<=new Date()?"Expirée":({pending:"En attente",accepted:"Acceptée",expired:"Expirée",revoked:"Annulée"}[inv.status]||inv.status)}</span>{inv.status==="pending"&&new Date(inv.expires_at)>new Date()&&<button className="btn outline staff-toggle" onClick={()=>revokeStaffInvitation(inv)}>Annuler</button>}</div></div>)}</div>}
           </section>
         </div>}
-        {page==="reports"&&<ReportsPanel data={reportData} loading={reportLoading} period={reportPeriod} onPeriodChange={setReportPeriod}/ >}
+        {page==="reports"&&<ReportsPanel data={reportData} loading={reportLoading} period={reportPeriod} onPeriodChange={setReportPeriod} />}
       </div>
       <footer className="footer"><span>© {new Date().getFullYear()} TBVJMT GESTION</span><span>La gestion de votre maquis, simplement.</span></footer>
     </main>
