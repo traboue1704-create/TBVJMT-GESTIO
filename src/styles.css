@@ -17,3 +17,7 @@
 .invite-result p{font-size:10px;line-height:1.5;color:#66776b;margin:0}
 .invite-result textarea{width:100%;min-height:72px;resize:vertical;border:1px solid #dce8df;border-radius:7px;padding:9px;font:10px/1.5 monospace;color:#49564c;background:#fff;overflow-wrap:anywhere}
 @media(max-width:470px){.staff-toggle{font-size:8px;padding:0 7px}}
+
+.staff-role-select{max-width:145px;height:29px;border:1px solid #e8e9e2;border-radius:7px;background:#fff;color:#62645b;padding:0 7px;font-size:9px;margin-top:7px}
+.staff-layout .simple-row{gap:9px}
+@media(max-width:600px){.staff-layout .simple-row{align-items:flex-start;flex-wrap:wrap}.staff-layout .recent-info{min-width:calc(100% - 55px)}.staff-layout .recent-right{margin-left:44px;display:flex;align-items:center;gap:7px;flex-wrap:wrap;text-align:left}.staff-role-select{max-width:135px}}
