@@ -1,5 +1,5 @@
 const CACHE_NAME = "tbvjmt-app-v2";
-const APP_SHELL = ["/", "/offline.html", "/manifest.webmanifest", "/icons/icon-192-v2.png", "/icons/icon-512-v2.svg"];
+const APP_SHELL = ["/", "/offline.html", "/manifest.webmanifest", "/icons/icon-192-v2.png", "/icons/icon-512-v2.png", "/icons/icon-512-v2.svg"];
 
 self.addEventListener("install", event => {
   event.waitUntil(
