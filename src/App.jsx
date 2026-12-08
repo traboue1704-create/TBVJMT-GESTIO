@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity, Archive, ArrowDownRight, ArrowUpRight, BarChart3, Bell,
   Boxes, Check, ChevronDown, CircleDollarSign, ClipboardList, Clock3, Mail,
@@ -23,11 +23,51 @@ const nav = [
   { id:"reports", label:"Rapports", icon:BarChart3 }
 ];
 
+const TURNSTILE_SITE_KEY = "0x4AAAAAAGl_XQSMrRvJdIYd";
+
+function TurnstileCaptcha({ siteKey, onToken, resetKey }) {
+  const containerRef = useRef(null);
+  useEffect(() => {
+    let widgetId = null;
+    let cancelled = false;
+    let script = document.querySelector("script[data-turnstile-script]");
+    const renderWidget = () => {
+      if (cancelled || !containerRef.current || !window.turnstile) return;
+      widgetId = window.turnstile.render(containerRef.current, {
+        sitekey: siteKey,
+        callback: onToken,
+        "expired-callback": () => onToken(""),
+        "error-callback": () => onToken("")
+      });
+    };
+    if (window.turnstile) renderWidget();
+    else {
+      if (!script) {
+        script = document.createElement("script");
+        script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+        script.async = true;
+        script.defer = true;
+        script.dataset.turnstileScript = "true";
+        document.head.appendChild(script);
+      }
+      script.addEventListener("load", renderWidget);
+    }
+    return () => {
+      cancelled = true;
+      if (script) script.removeEventListener("load", renderWidget);
+      if (widgetId !== null && window.turnstile) window.turnstile.remove(widgetId);
+    };
+  }, [siteKey, onToken, resetKey]);
+  return <div ref={containerRef} aria-label="Vérification de sécurité Cloudflare" />;
+}
+
 function AuthScreen() {
   const [mode, setMode] = useState("login");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
+  const [captchaToken, setCaptchaToken] = useState("");
+  const [captchaResetKey, setCaptchaResetKey] = useState(0);
   const [form, setForm] = useState({ email:"", password:"", business_name:"", owner_name:"", phone:"", address:"" });
   const update = (k,v) => setForm(p => ({...p,[k]:v}));
 
@@ -35,11 +75,12 @@ function AuthScreen() {
     e.preventDefault(); setBusy(true); setError(""); setNotice("");
     try {
       if (!supabase) throw new Error("La connexion à Supabase n'est pas configurée.");
+      if (!captchaToken) throw new Error("Veuillez terminer la vérification Cloudflare avant de continuer.");
       if (mode === "signup") {
         const { error } = await supabase.auth.signUp({
           email: form.email.trim(),
           password: form.password,
-          options: { emailRedirectTo: "https://tbvjmt-gestion.web.app", data: {
+          options: { captchaToken, emailRedirectTo: "https://tbvjmt-gestion.web.app", data: {
             business_name: form.business_name.trim(),
             owner_name: form.owner_name.trim(),
             phone: form.phone.trim(),
@@ -50,11 +91,11 @@ function AuthScreen() {
         setNotice("Compte créé. Vérifie ta boîte mail si Supabase demande une confirmation, puis connecte-toi.");
         setMode("login");
       } else {
-        const { error } = await supabase.auth.signInWithPassword({ email:form.email.trim(), password:form.password });
+        const { error } = await supabase.auth.signInWithPassword({ email:form.email.trim(), password:form.password, options: { captchaToken } });
         if (error) throw error;
       }
     } catch (e) { setError(e.message || "Une erreur est survenue."); }
-    finally { setBusy(false); }
+    finally { setBusy(false); setCaptchaToken(""); setCaptchaResetKey(value => value + 1); }
   }
 
   return <main className="auth-shell">
@@ -85,10 +126,11 @@ function AuthScreen() {
             <Field label="Adresse du maquis" value={form.address} onChange={v=>update("address",v)} placeholder="Commune, quartier"/>
           </>}
           <Field label="Adresse e-mail" type="email" value={form.email} onChange={v=>update("email",v)} placeholder="vous@exemple.com" required/>
-          <Field label="Mot de passe" type="password" value={form.password} onChange={v=>update("password",v)} placeholder="Au moins 6 caractères" required/>
+          <Field label="Mot de passe" type="password" value={form.password} onChange={v=>update("password",v)} placeholder="Au moins 8 caractères" required/>
+          <div className="turnstile-box"><TurnstileCaptcha siteKey={TURNSTILE_SITE_KEY} onToken={setCaptchaToken} resetKey={captchaResetKey}/></div>
           <button className="btn primary full" disabled={busy}>{busy ? "Veuillez patienter…" : mode === "login" ? "Se connecter" : "Créer mon compte"} <ArrowUpRight size={17}/></button>
         </form>
-        <div className="auth-switch">{mode === "login" ? "Vous n'avez pas encore de compte ?" : "Vous avez déjà un compte ?"} <button onClick={()=>{setMode(mode==="login"?"signup":"login");setError("");setNotice("");}}>{mode==="login"?"Créer un compte":"Se connecter"}</button></div>
+        <div className="auth-switch">{mode === "login" ? "Vous n'avez pas encore de compte ?" : "Vous avez déjà un compte ?"} <button onClick={()=>{setMode(mode==="login"?"signup":"login");setError("");setNotice("");setCaptchaToken("");setCaptchaResetKey(value=>value+1);}}>{mode==="login"?"Créer un compte":"Se connecter"}</button></div>
       </div>
       <div className="auth-bottom">En continuant, vous acceptez les conditions d'utilisation du service.</div>
     </section>
