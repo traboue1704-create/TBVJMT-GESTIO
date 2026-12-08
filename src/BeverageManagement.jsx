@@ -264,6 +264,14 @@ export default function BeverageManagement({ maquis, products, staff, onRefresh,
     const recovered = movements.filter(m=>m.movement_type!=="paid").reduce((n,m)=>n+Number(m.amount),0);
     return {...s,depositPaid:paid,depositRecovered:recovered,depositBalance:paid-recovered};
   });
+  const deliveryDeposit = id => {
+    const movements=depositMovements.filter(m=>m.delivery_id===id);
+    return {
+      paid:movements.filter(m=>m.movement_type==="paid").reduce((n,m)=>n+Number(m.amount),0),
+      recovered:movements.filter(m=>m.movement_type!=="paid").reduce((n,m)=>n+Number(m.amount),0)
+    };
+  };
+  const returnDeposit = id => depositMovements.filter(m=>m.return_id===id).reduce((n,m)=>n+Number(m.amount),0);
   const tabButton = (id,label,Icon) => <button type="button" className={tab===id?"btn primary":"btn outline"} onClick={()=>setTab(id)}><Icon size={15}/>{label}</button>;
 
   if (loading) return <section className="section-card"><p>Chargement de la gestion des boissons…</p></section>;
@@ -285,7 +293,7 @@ export default function BeverageManagement({ maquis, products, staff, onRefresh,
         {!beverageProducts.length ? <p className="muted">Configurez d'abord vos produits dans « Produits et conditionnements ».</p> : <div className="simple-list">{containerProducts.map(p=>{const b=balances.find(x=>x.product_id===p.id);return <div className="simple-row" key={p.id}><div className="recent-info"><b>{p.name}</b><small>{p.container_type==="returnable"?"Bouteilles consignées":p.container_type==="disposable"?"Contenant jetable":"Sans suivi de contenant"}</small></div><div className="recent-right"><b>{p.container_type==="returnable"?Number(b?.empty_quantity||0)+" "+p.unit+" vide(s)":"—"}</b></div></div>})}</div>}
       </section>
       <section className="section-card"><div className="section-head"><div><h2>Derniers approvisionnements</h2><p>Les 10 dernières livraisons enregistrées.</p></div><button className="btn outline" onClick={()=>setTab("purchases")}>Voir l'historique</button></div>
-        {!deliveries.length?<p className="muted">Aucun approvisionnement enregistré.</p>:<div className="simple-list">{deliveries.slice(0,10).map(d=>{const s=suppliers.find(x=>x.id===d.supplier_id);const item=deliveryItems.find(x=>x.delivery_id===d.id);return <div className="simple-row" key={d.id}><div className="recent-info"><b>{s?.name||"Fournisseur"} · {item?.product_name||"Boisson"}</b><small>{dateLabel(d.delivery_date)} · {item?.package_quantity||"—"} {item?.packaging_name||"conditionnement"}</small></div><div className="recent-right"><b>{money(d.goods_total)}</b>{isManager&&products.find(p=>p.id===item?.product_id)?.container_type==="returnable"&&<small>Consigne payée : {money(d.deposit_paid)} · récupérée : {money(d.deposit_recovered)}</small>}</div></div>})}</div>}
+        {!deliveries.length?<p className="muted">Aucun approvisionnement enregistré.</p>:<div className="simple-list">{deliveries.slice(0,10).map(d=>{const s=suppliers.find(x=>x.id===d.supplier_id);const item=deliveryItems.find(x=>x.delivery_id===d.id);const deposits=deliveryDeposit(d.id);return <div className="simple-row" key={d.id}><div className="recent-info"><b>{s?.name||"Fournisseur"} · {item?.product_name||"Boisson"}</b><small>{dateLabel(d.delivery_date)} · {item?.package_quantity||"—"} {item?.packaging_name||"conditionnement"}</small></div><div className="recent-right"><b>{money(d.goods_total)}</b>{isManager&&products.find(p=>p.id===item?.product_id)?.container_type==="returnable"&&<small>Consigne payée : {money(deposits.paid)} · récupérée : {money(deposits.recovered)}</small>}</div></div>})}</div>}
       </section>
     </>}
 
@@ -351,7 +359,7 @@ export default function BeverageManagement({ maquis, products, staff, onRefresh,
         </form>
       </section>
       <section className="section-card"><div className="section-head"><div><h2>Historique des approvisionnements</h2><p>Les livraisons, les quantités et les consignes payées.</p></div></div>
-        {!deliveries.length?<p className="muted">Aucun approvisionnement enregistré.</p>:<div className="simple-list">{deliveries.slice(0,deliveriesVisible).map(d=>{const supplier=suppliers.find(s=>s.id===d.supplier_id);const items=deliveryItems.filter(i=>i.delivery_id===d.id);return <div className="simple-row" key={d.id}><div className="recent-info"><b>{supplier?.name||"Fournisseur"} · {items.map(i=>i.product_name+" ("+i.package_quantity+" "+i.packaging_name+")").join(", ")}</b><small>{dateLabel(d.delivery_date)}{d.reference?" · "+d.reference:""}</small></div><div className="recent-right"><b>{money(d.goods_total)}</b>{isManager&&items.some(i=>products.find(p=>p.id===i.product_id)?.container_type==="returnable")&&<small>Consigne payée : {money(d.deposit_paid)} · récupérée : {money(d.deposit_recovered)}</small>}</div></div>})}</div>}{deliveries.length>deliveriesVisible&&<div className="load-more-wrap"><button className="btn outline" onClick={()=>setDeliveriesVisible(n=>n+20)}>Afficher plus</button></div>}
+        {!deliveries.length?<p className="muted">Aucun approvisionnement enregistré.</p>:<div className="simple-list">{deliveries.slice(0,deliveriesVisible).map(d=>{const supplier=suppliers.find(s=>s.id===d.supplier_id);const items=deliveryItems.filter(i=>i.delivery_id===d.id);const deposits=deliveryDeposit(d.id);return <div className="simple-row" key={d.id}><div className="recent-info"><b>{supplier?.name||"Fournisseur"} · {items.map(i=>i.product_name+" ("+i.package_quantity+" "+i.packaging_name+", "+i.base_quantity+" unités)").join(", ")}</b><small>{dateLabel(d.delivery_date)}{d.reference?" · "+d.reference:""}</small></div><div className="recent-right"><b>{money(d.goods_total)}</b>{isManager&&items.some(i=>products.find(p=>p.id===i.product_id)?.container_type==="returnable")&&<small>Consigne payée : {money(deposits.paid)} · récupérée : {money(deposits.recovered)}</small>}</div></div>})}</div>}{deliveries.length>deliveriesVisible&&<div className="load-more-wrap"><button className="btn outline" onClick={()=>setDeliveriesVisible(n=>n+20)}>Afficher plus</button></div>}
       </section>
     </div>}
 
@@ -370,7 +378,7 @@ export default function BeverageManagement({ maquis, products, staff, onRefresh,
         </form>
       </section>
       <section className="section-card"><div className="section-head"><div><h2>Historique des retours</h2><p>Bouteilles vides remises et bouteilles pleines reçues.</p></div></div>
-        {!returns.length?<p className="muted">Aucun retour enregistré.</p>:<div className="simple-list">{returns.slice(0,returnsVisible).map(r=>{const s=suppliers.find(x=>x.id===r.supplier_id);const p=products.find(x=>x.id===r.product_id);return <div className="simple-row" key={r.id}><div className="recent-info"><b>{s?.name||"Fournisseur"} · {p?.name||"Boisson"}</b><small>{dateLabel(r.return_date)} · {r.empty_quantity} vide(s) remises · {r.full_units_received} pleine(s) reçues · {({exchange:"Échange",cash:"Argent",credit:"Crédit"}[r.return_mode]||r.return_mode)}</small></div><div className="recent-right">{isManager&&<><b>{money(r.deposit_recovered)}</b><small>Consigne récupérée</small></>}</div></div>})}</div>}{returns.length>returnsVisible&&<div className="load-more-wrap"><button className="btn outline" onClick={()=>setReturnsVisible(n=>n+20)}>Afficher plus</button></div>}
+        {!returns.length?<p className="muted">Aucun retour enregistré.</p>:<div className="simple-list">{returns.slice(0,returnsVisible).map(r=>{const s=suppliers.find(x=>x.id===r.supplier_id);const p=products.find(x=>x.id===r.product_id);const recovered=returnDeposit(r.id);return <div className="simple-row" key={r.id}><div className="recent-info"><b>{s?.name||"Fournisseur"} · {p?.name||"Boisson"}</b><small>{dateLabel(r.return_date)} · {r.empty_quantity} vide(s) remises · {r.full_units_received} pleine(s) reçues · {({exchange:"Échange",cash:"Argent",credit:"Crédit"}[r.return_mode]||r.return_mode)}</small></div><div className="recent-right">{isManager&&<><b>{money(recovered)}</b><small>Consigne récupérée</small></>}</div></div>})}</div>}{returns.length>returnsVisible&&<div className="load-more-wrap"><button className="btn outline" onClick={()=>setReturnsVisible(n=>n+20)}>Afficher plus</button></div>}
       </section>
     </div>}
 
