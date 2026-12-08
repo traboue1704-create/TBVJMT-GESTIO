@@ -21,3 +21,6 @@
 .staff-role-select{max-width:145px;height:29px;border:1px solid #e8e9e2;border-radius:7px;background:#fff;color:#62645b;padding:0 7px;font-size:9px;margin-top:7px}
 .staff-layout .simple-row{gap:9px}
 @media(max-width:600px){.staff-layout .simple-row{align-items:flex-start;flex-wrap:wrap}.staff-layout .recent-info{min-width:calc(100% - 55px)}.staff-layout .recent-right{margin-left:44px;display:flex;align-items:center;gap:7px;flex-wrap:wrap;text-align:left}.staff-role-select{max-width:135px}}
+
+.stock-head-actions{display:flex;align-items:center;gap:10px}
+@media(max-width:470px){.stock-head-actions{width:100%;justify-content:space-between;flex-wrap:wrap}.stock-head-actions .btn{width:auto}}
