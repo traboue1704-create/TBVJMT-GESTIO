@@ -7,6 +7,7 @@ import {
   Trash2, TrendingUp, Users, Utensils, X, Edit3, Download
 } from "lucide-react";
 import { supabase } from "./lib/supabase";
+import BeverageManagement from "./BeverageManagement";
 let deferredPwaInstallPrompt = null;
 let pwaWasInstalled = false;
 if (typeof window !== "undefined") {
@@ -81,6 +82,7 @@ const nav = [
   { id:"orders", label:"Commandes", icon:ClipboardList },
   { id:"payments", label:"Paiements", icon:CreditCard },
   { id:"stock", label:"Gestion du stock", icon:Boxes },
+  { id:"beverages", label:"Boissons & fournisseurs", icon:Package },
   { id:"expenses", label:"Dépenses", icon:CircleDollarSign },
   { id:"staff", label:"Équipe", icon:Users },
   { id:"reports", label:"Rapports", icon:BarChart3 }
@@ -259,6 +261,8 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [toast, setToast] = useState("");
   const [products, setProducts] = useState([]);
+  const [promotions, setPromotions] = useState([]);
+  const [packagings, setPackagings] = useState([]);
   const [categories, setCategories] = useState([]);
   const [orders, setOrders] = useState([]);
   const [ordersHasMore, setOrdersHasMore] = useState(false);
@@ -446,17 +450,19 @@ export default function App() {
 
   async function loadData(id=maquis?.id) {
     if (!id) return;
-    const [p,c,o,x,t,pay,sm] = await Promise.all([
+    const [p,c,o,x,t,pay,sm,pr,pk] = await Promise.all([
       supabase.from("products").select("*").eq("maquis_id",id).order("name"),
       supabase.from("product_categories").select("*").eq("maquis_id",id).order("name"),
       supabase.from("orders").select("id,order_number,order_type,customer_name,total,status,created_at").eq("maquis_id",id).order("created_at",{ascending:false}).order("id",{ascending:false}).range(0,19),
       supabase.from("expenses").select("id,title,amount,expense_date,category").eq("maquis_id",id).order("expense_date",{ascending:false}).order("id",{ascending:false}).range(0,19),
       supabase.from("restaurant_tables").select("id,table_name,status,capacity").eq("maquis_id",id).order("table_name"),
       supabase.from("payments").select("id,order_id,amount,payment_method,reference,paid_at").eq("maquis_id",id).order("paid_at",{ascending:false}).order("id",{ascending:false}).range(0,19),
-      supabase.from("stock_movements").select("id,product_id,movement_type,quantity,unit_cost,reason,created_at").eq("maquis_id",id).order("created_at",{ascending:false}).order("id",{ascending:false}).range(0,19)
+      supabase.from("stock_movements").select("id,product_id,movement_type,quantity,unit_cost,reason,created_at").eq("maquis_id",id).order("created_at",{ascending:false}).order("id",{ascending:false}).range(0,19),
+      supabase.from("product_promotions").select("*").eq("maquis_id",id).eq("active",true),
+      supabase.from("product_packagings").select("*").eq("maquis_id",id).eq("active",true)
     ]);
-    for (const r of [p,c,o,x,t,pay,sm]) if (r.error) throw r.error;
-    setProducts(p.data||[]); setCategories(c.data||[]); setOrders(o.data||[]); setOrdersHasMore((o.data||[]).length===20); setExpenses(x.data||[]); setExpensesHasMore((x.data||[]).length===20); setTables(t.data||[]); setPayments(pay.data||[]); setPaymentsHasMore((pay.data||[]).length===20); setStockMovements(sm.data||[]); setStockMovementsHasMore((sm.data||[]).length===20);
+    for (const r of [p,c,o,x,t,pay,sm,pr,pk]) if (r.error) throw r.error;
+    setProducts(p.data||[]); setPromotions(pr.data||[]); setPackagings(pk.data||[]); setCategories(c.data||[]); setOrders(o.data||[]); setOrdersHasMore((o.data||[]).length===20); setExpenses(x.data||[]); setExpensesHasMore((x.data||[]).length===20); setTables(t.data||[]); setPayments(pay.data||[]); setPaymentsHasMore((pay.data||[]).length===20); setStockMovements(sm.data||[]); setStockMovementsHasMore((sm.data||[]).length===20);
   }
 
   async function loadMoreOrders() {
@@ -544,10 +550,10 @@ export default function App() {
 
   const isOwner = !staff;
   const rolePages = {
-    manager: ["overview","products","categories","tables","orders","payments","stock","expenses","reports"],
+    manager: ["overview","products","categories","tables","orders","payments","stock","beverages","expenses","reports"],
     server: ["overview","tables","orders"],
     cashier: ["overview","orders","payments"],
-    stock_manager: ["overview","products","stock"]
+    stock_manager: ["overview","products","stock","beverages"]
   };
   const allowedNav = nav.filter(n => isOwner
     ? true
@@ -751,7 +757,8 @@ export default function App() {
         {page==="products"&&<section className="section-card"><div className="section-head"><div><h2>Catalogue des produits</h2><p>Gérez les articles et les prix de vente de votre maquis.</p></div><button className="btn primary" onClick={()=>openProduct()}><Plus size={17}/> Ajouter un produit</button></div><div className="toolbar"><div className="searchbox"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Rechercher un produit…"/></div><span className="result-count">{filteredProducts.length} produit(s)</span></div><ProductTable products={filteredProducts} categories={categories} onEdit={openProduct} onToggleActive={setProductActive}/></section>}
         {page==="categories"&&<section className="section-card"><div className="section-head"><div><h2>Catégories</h2><p>Classez vos produits pour les retrouver facilement.</p></div><button className="btn primary" onClick={()=>setModal("category")}><Plus size={17}/> Ajouter une catégorie</button></div>{categories.length===0?<Empty icon={Tag} title="Aucune catégorie" text="Créez votre première catégorie pour organiser vos produits."/>:<div className="category-grid">{categories.map(c=><div className="category-tile" key={c.id}><div className="category-symbol"><Tag/></div><div><b>{c.name}</b><small>{products.filter(p=>p.category_id===c.id).length} produit(s)</small></div><button className="icon-btn danger" onClick={()=>deleteCategory(c)}><Trash2 size={16}/></button></div>)}</div>}</section>}
         {page==="tables"&&<section className="section-card"><div className="section-head"><div><h2>Tables du maquis</h2><p>Gérez les places, les états et la libération des tables.</p></div><button className="btn primary" onClick={()=>openTable()}><Plus size={17}/> Ajouter une table</button></div>{tables.length===0?<Empty icon={Table2} title="Aucune table" text="Ajoutez les tables de votre salle pour les associer aux commandes."/>:<div className="category-grid">{tables.map(t=><div className="category-tile" key={t.id}><div className="category-symbol"><Table2/></div><div><b>{t.table_name}</b><small>{t.capacity} places · {({available:"Disponible",occupied:"Occupée",reserved:"Réservée",inactive:"Inactive"}[t.status]||t.status)}</small></div><div className="table-actions"><select aria-label={`État de ${t.table_name}`} value={t.status} onChange={e=>updateTableStatus(t,e.target.value)}><option value="available">Disponible</option><option value="occupied">Occupée</option><option value="reserved">Réservée</option><option value="inactive">Inactive</option></select><button type="button" className="icon-btn" aria-label={`Modifier ${t.table_name}`} title="Modifier la table" onClick={()=>openTable(t)}><Edit3 size={16}/></button>{t.status==="occupied"&&<button type="button" className="btn outline" onClick={()=>updateTableStatus(t,"available")}>Libérer la table</button>}</div></div>)}</div>}</section>}
-        {page==="orders"&&<OrdersPanel orders={orders} ordersHasMore={ordersHasMore} ordersLoadingMore={ordersLoadingMore} onLoadMore={loadMoreOrders} products={products.filter(p=>p.active)} tables={tables} onCreate={createOrder}/> }
+        {page==="beverages"&&<BeverageManagement maquis={maquis} products={products} staff={staff} onRefresh={loadData} onNotify={notify}/>}
+        {page==="orders"&&<OrdersPanel promotions={promotions} packagings={packagings} orders={orders} ordersHasMore={ordersHasMore} ordersLoadingMore={ordersLoadingMore} onLoadMore={loadMoreOrders} products={products.filter(p=>p.active)} tables={tables} onCreate={createOrder}/> }
         {page==="payments"&&<section className="section-card"><div className="section-head"><div><h2>Paiements reçus</h2><p>Enregistrez les règlements et consultez l'historique.</p></div><button className="btn primary" onClick={()=>setModal("payment")}><Plus size={17}/> Enregistrer un paiement</button></div>{payments.length===0?<Empty icon={CreditCard} title="Aucun paiement" text="Les paiements enregistrés apparaîtront ici."/>:<div className="simple-list">{payments.map(p=>{const order=orders.find(o=>o.id===p.order_id);return <div className="simple-row" key={p.id}><div className="recent-icon"><CreditCard size={17}/></div><div className="recent-info"><b>Commande #{order?.order_number||String(p.order_id).slice(0,8)}</b><small>{({cash:"Espèces",mobile_money:"Mobile Money",card:"Carte bancaire",bank_transfer:"Virement",other:"Autre"}[p.payment_method]||p.payment_method)} · {dateLabel(p.paid_at)}</small></div><div className="recent-right"><b>{money(p.amount)}</b><small>{p.reference||"Sans référence"}</small></div></div>})}</div>}{paymentsHasMore&&<div className="load-more-wrap" style={{display:"flex",justifyContent:"center",marginTop:16}}><button className="btn outline" onClick={loadMorePayments} disabled={paymentsLoadingMore}>{paymentsLoadingMore?"Chargement…":"Afficher plus"}</button></div>}</section>}
         {page==="stock"&&<div className="staff-layout">
           <section className="section-card"><div className="section-head"><div><h2>État du stock</h2><p>Surveillez les quantités disponibles et les seuils d'alerte.</p></div><div className="stock-head-actions"><span className="soft-badge">{lowStock.length} alerte(s)</span><button className="btn primary" onClick={()=>{setStockForm({product_id:"",movement_type:"in",quantity:"",unit_cost:"",reason:""});setModal("stock");}}><Plus size={17}/> Mouvement de stock</button></div></div><ProductTable products={products.filter(p=>p.track_stock)} categories={categories} stockOnly/></section>
@@ -943,9 +950,10 @@ function ProductTable({products,categories,onEdit,onToggleActive,stockOnly=false
   return <div className="table-wrap"><table><thead><tr><th>PRODUIT</th><th>CATÉGORIE</th><th>PRIX DE VENTE</th><th>STOCK</th><th>STATUT</th>{!stockOnly&&<th></th>}</tr></thead><tbody>{products.map(p=>{const c=categories.find(c=>c.id===p.category_id);const low=p.track_stock&&Number(p.stock_quantity)<=Number(p.low_stock_threshold);return <tr key={p.id}><td><div className="product-cell"><div className="product-thumb"><Package size={17}/></div><div><b>{p.name}</b><small>{p.sku||p.unit}</small></div></div></td><td>{c?.name||<span className="muted">—</span>}</td><td><b>{money(p.sale_price)}</b></td><td>{p.track_stock?<span className={low?"stock-low":"stock-good"}>{p.stock_quantity} {p.unit}</span>:<span className="muted">Non suivi</span>}</td><td><span className={`active-pill ${p.active?"on":"off"}`}>{p.active?"Actif":"Inactif"}</span></td>{!stockOnly&&<td><div className="row-actions"><button className="icon-btn" onClick={()=>onEdit(p)} title="Modifier"><Edit3 size={16}/></button><button className="btn outline" onClick={()=>onToggleActive(p)}>{p.active?"Désactiver":"Réactiver"}</button></div></td>}</tr>})}</tbody></table></div>;
 }
 
-function OrdersPanel({orders,ordersHasMore,ordersLoadingMore,onLoadMore,products,tables,onCreate}) {
+function OrdersPanel({promotions,packagings,orders,ordersHasMore,ordersLoadingMore,onLoadMore,products,tables,onCreate}) {
   const [items,setItems] = useState([]);
   const [productId,setProductId] = useState("");
+  const [packagingId,setPackagingId] = useState("");
   const [quantity,setQuantity] = useState("1");
   const [orderType,setOrderType] = useState("dine_in");
   const [tableId,setTableId] = useState("");
@@ -956,16 +964,48 @@ function OrdersPanel({orders,ordersHasMore,ordersLoadingMore,onLoadMore,products
   const [saving,setSaving] = useState(false);
   const [validationError,setValidationError] = useState("");
   const selectedProduct=products.find(p=>p.id===productId);
-  const fractionalQuantity=isFractionalUnit(selectedProduct?.unit);
-  const total = items.reduce((sum,x)=>sum+x.price*x.quantity,0);
+  const selectedPackaging=packagings.find(p=>p.id===packagingId&&p.product_id===productId&&p.active);
+  const fractionalQuantity=!selectedPackaging&&isFractionalUnit(selectedProduct?.unit);
+  const total = items.reduce((sum,x)=>sum+Number(x.lineTotal||0),0);
   function addItem() {
     const product=products.find(p=>p.id===productId), qty=Number(quantity);
     if(!product) return setValidationError("Choisissez un produit avant de l'ajouter.");
     if(!Number.isFinite(qty)||qty<=0) return setValidationError("La quantité doit être supérieure à zéro.");
-    if(!isFractionalUnit(product.unit)&&!Number.isInteger(qty)) return setValidationError("Pour ce produit, indiquez une quantité entière. Les fractions sont réservées aux unités comme kg, litre ou mètre.");
-    if(product.track_stock && qty>Number(product.stock_quantity)) return setValidationError("Stock insuffisant. Quantité disponible : "+product.stock_quantity+" "+product.unit+".");
-    setItems(old=>{const found=old.find(x=>x.product_id===product.id);return found?old.map(x=>x.product_id===product.id?{...x,quantity:x.quantity+qty}:x):[...old,{product_id:product.id,name:product.name,price:Number(product.sale_price),quantity:qty,unit:product.unit,track_stock:product.track_stock,stock:Number(product.stock_quantity)}];});
-    setValidationError("");setProductId("");setQuantity("1");
+    const packaging=packagingId?packagings.find(p=>p.id===packagingId&&p.product_id===product.id&&p.active):null;
+    if(packagingId&&!packaging) return setValidationError("Le conditionnement choisi n'est plus disponible.");
+    if((packaging||!isFractionalUnit(product.unit))&&!Number.isInteger(qty)) return setValidationError("Pour ce produit ou ce conditionnement, indiquez un nombre entier.");
+    const baseQty=packaging?qty*Number(packaging.units_per_package):qty;
+    const existing=items.find(x=>x.product_id===product.id&&(x.packaging_id||"")===(packaging?.id||""));
+    const currentBase=items.filter(x=>x.product_id===product.id).reduce((sum,x)=>sum+Number(x.baseQuantity||x.quantity),0);
+    if(product.track_stock && currentBase+baseQty>Number(product.stock_quantity)) return setValidationError("Stock insuffisant. Quantité disponible : "+product.stock_quantity+" "+product.unit+".");
+    const now=new Date();
+    const promotion=product.is_beverage?promotions.find(p=>p.product_id===product.id&&p.active&&(!p.starts_at||new Date(p.starts_at)<=now)&&(!p.ends_at||new Date(p.ends_at)>now)):null;
+    const lineTotalFor=(baseCount,packageCount)=>{
+      const regular=packaging&&packaging.sale_price!==null&&packaging.sale_price!==undefined
+        ? packageCount*Number(packaging.sale_price)
+        : baseCount*Number(product.sale_price);
+      if(!promotion) return regular;
+      const promoCount=Math.floor(baseCount/Number(promotion.quantity_required));
+      const remainder=baseCount%Number(promotion.quantity_required);
+      const promoTotal=promoCount*Number(promotion.promotional_price)+remainder*Number(product.sale_price);
+      return promoCount>0?Math.min(regular,promoTotal):regular;
+    };
+    const nextQuantity=qty+Number(existing?.quantity||0);
+    const nextBaseQty=baseQty+Number(existing?.baseQuantity||0);
+    const promoCount=promotion?Math.floor(nextBaseQty/Number(promotion.quantity_required)):0;
+    const regularNextTotal=packaging&&packaging.sale_price!==null&&packaging.sale_price!==undefined
+      ? nextQuantity*Number(packaging.sale_price)
+      : nextBaseQty*Number(product.sale_price);
+    const promotionLabel=promoCount>0&&lineTotalFor(nextBaseQty,nextQuantity)<regularNextTotal?promotion.quantity_required+" pour "+money(promotion.promotional_price):"";
+    setItems(old=>{
+      const found=old.find(x=>x.product_id===product.id&&(x.packaging_id||"")===(packaging?.id||""));
+      return found
+        ? old.map(x=>x.product_id===product.id&&(x.packaging_id||"")===(packaging?.id||"")?{...x,quantity:nextQuantity,baseQuantity:nextBaseQty,lineTotal:lineTotalFor(nextBaseQty,nextQuantity),promotionLabel}:x)
+        : [...old,{product_id:product.id,name:product.name,price:Number(product.sale_price),quantity:qty,baseQuantity:baseQty,
+          packaging_id:packaging?.id||null,packaging_name:packaging?.name||"",units_per_package:packaging?.units_per_package||1,
+          lineTotal:lineTotalFor(baseQty,qty),promotionLabel,unit:product.unit,track_stock:product.track_stock,stock:Number(product.stock_quantity)}];
+    });
+    setValidationError("");setProductId("");setPackagingId("");setQuantity("1");
   }
   async function submit(e) {
     e.preventDefault();
@@ -977,17 +1017,19 @@ function OrdersPanel({orders,ordersHasMore,ordersLoadingMore,onLoadMore,products
     }
     setValidationError("");
     setSaving(true);
-    const ok=await onCreate({items:items.map(x=>({product_id:x.product_id,quantity:x.quantity})),order_type:orderType,table_id:orderType==="dine_in"?tableId:null,customer_name:customer,customer_phone:phone,notes,discount:Number(discount||0)});
+    const ok=await onCreate({items:items.map(x=>({product_id:x.product_id,quantity:x.quantity,packaging_id:x.packaging_id||null})),order_type:orderType,table_id:orderType==="dine_in"?tableId:null,customer_name:customer,customer_phone:phone,notes,discount:Number(discount||0)});
     if(ok){setItems([]);setTableId("");setCustomer("");setPhone("");setNotes("");setDiscount("0");}
     setSaving(false);
   }
   return <div className="orders-layout">
     <section className="section-card order-create"><div className="section-head"><div><h2>Nouvelle commande</h2><p>Les prix et les stocks sont vérifiés directement par la base de données.</p></div></div>
       <div className="form-row"><label className="field"><span>Type de commande</span><select value={orderType} onChange={e=>{setOrderType(e.target.value);setTableId("");}}><option value="dine_in">Sur place</option><option value="takeaway">À emporter</option><option value="delivery">Livraison</option></select></label>{orderType==="dine_in"&&<label className="field"><span>Table (facultatif)</span><select value={tableId} onChange={e=>setTableId(e.target.value)}><option value="">Sans table</option>{tables.filter(t=>t.status==="available").map(t=><option key={t.id} value={t.id}>{t.table_name} · {t.capacity} places</option>)}</select></label>}</div>
-      <div className="form-row"><label className="field"><span>Produit</span><select value={productId} onChange={e=>setProductId(e.target.value)}><option value="">Choisir un produit</option>{products.map(p=><option key={p.id} value={p.id}>{p.name} — {money(p.sale_price)}{p.track_stock?` (stock ${p.stock_quantity})`:""}</option>)}</select></label><label className="field"><span>Quantité</span><input type="number" min={fractionalQuantity?"0.01":"1"} step={fractionalQuantity?"0.01":"1"} value={quantity} onChange={e=>setQuantity(e.target.value)}/></label></div>
+      <div className="form-row"><label className="field"><span>Produit</span><select value={productId} onChange={e=>{setProductId(e.target.value);setPackagingId("");}}><option value="">Choisir un produit</option>{products.map(p=><option key={p.id} value={p.id}>{p.name} — {money(p.sale_price)}{p.track_stock?` (stock ${p.stock_quantity})`:""}</option>)}</select></label><label className="field"><span>{selectedPackaging?"Nombre de conditionnements":"Quantité"}</span><input type="number" min={fractionalQuantity?"0.01":"1"} step={fractionalQuantity?"0.01":"1"} value={quantity} onChange={e=>setQuantity(e.target.value)}/></label></div>
+      {selectedProduct?.is_beverage&&<div className="form-row"><label className="field"><span>Conditionnement de vente</span><select value={packagingId} onChange={e=>setPackagingId(e.target.value)}><option value="">À l'unité</option>{packagings.filter(p=>p.product_id===selectedProduct.id&&p.active).map(p=><option key={p.id} value={p.id}>{p.name} · {p.units_per_package} {selectedProduct.unit}{p.supplier_id?" · Dépôt spécifique":""}{p.sale_price? " · "+money(p.sale_price):""}</option>)}</select></label></div>}
+      {selectedPackaging&&<small className="form-hint">1 {selectedPackaging.name} = {selectedPackaging.units_per_package} {selectedProduct.unit}. Le stock sera diminué de ce nombre d'unités.</small>}
       <button className="btn outline" type="button" onClick={addItem} disabled={!productId}>Ajouter à la commande <Plus size={16}/></button>
       {validationError&&<div className="alert error">{validationError}</div>}
-      {items.length>0&&<div className="cart-list">{items.map(x=><div className="cart-row" key={x.product_id}><div><b>{x.name}</b><small>{x.quantity} × {money(x.price)}</small></div><strong>{money(x.price*x.quantity)}</strong><button className="icon-btn danger" type="button" onClick={()=>setItems(old=>old.filter(i=>i.product_id!==x.product_id))}><Trash2 size={15}/></button></div>)}</div>}
+      {items.length>0&&<div className="cart-list">{items.map(x=><div className="cart-row" key={x.product_id+(x.packaging_id||"unit")}><div><b>{x.name}</b><small>{x.packaging_name?`${x.quantity} × ${x.packaging_name} (${x.baseQuantity} ${x.unit})`:`${x.quantity} × ${money(x.price)}`}{x.promotionLabel?` · Offre ${x.promotionLabel}`:""}</small></div><strong>{money(x.lineTotal)}</strong><button className="icon-btn danger" type="button" onClick={()=>setItems(old=>old.filter(i=>!(i.product_id===x.product_id&&(i.packaging_id||"")===(x.packaging_id||""))))}><Trash2 size={15}/></button></div>)}</div>}
       <div className="form-row"><Field label="Nom du client (facultatif)" value={customer} onChange={setCustomer}/><Field label="Téléphone (facultatif)" value={phone} onChange={setPhone}/></div>
       <div className="form-row"><Field label="Remise (FCFA)" type="number" min="0" step="1" value={discount} onChange={setDiscount}/><Field label="Note (facultatif)" value={notes} onChange={setNotes}/></div>
       <div className="order-total"><span>Total estimé</span><b>{money(Math.max(0,total-Number(discount||0)))}</b></div>
