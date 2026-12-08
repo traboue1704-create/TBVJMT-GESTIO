@@ -124,7 +124,9 @@ begin
 
   return new;
 end;
-$$;
+$;
+
+revoke all on function public.enforce_payment_limit() from public, anon, authenticated;
 
 drop trigger if exists payments_enforce_total on public.payments;
 create trigger payments_enforce_total
