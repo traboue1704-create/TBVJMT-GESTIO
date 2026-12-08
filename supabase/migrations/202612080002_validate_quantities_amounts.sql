@@ -22,6 +22,18 @@ begin
   if not exists (select 1 from pg_constraint where conname='orders_discount_whole_fcfa') then
     alter table public.orders add constraint orders_discount_whole_fcfa check (discount = trunc(discount));
   end if;
+  if not exists (select 1 from pg_constraint where conname='orders_subtotal_whole_fcfa') then
+    alter table public.orders add constraint orders_subtotal_whole_fcfa check (subtotal = trunc(subtotal));
+  end if;
+  if not exists (select 1 from pg_constraint where conname='orders_total_whole_fcfa') then
+    alter table public.orders add constraint orders_total_whole_fcfa check (total = trunc(total));
+  end if;
+  if not exists (select 1 from pg_constraint where conname='order_items_unit_price_whole_fcfa') then
+    alter table public.order_items add constraint order_items_unit_price_whole_fcfa check (unit_price = trunc(unit_price));
+  end if;
+  if not exists (select 1 from pg_constraint where conname='order_items_line_total_whole_fcfa') then
+    alter table public.order_items add constraint order_items_line_total_whole_fcfa check (line_total = trunc(line_total));
+  end if;
   if not exists (select 1 from pg_constraint where conname='stock_movements_unit_cost_whole_fcfa') then
     alter table public.stock_movements add constraint stock_movements_unit_cost_whole_fcfa check (unit_cost = trunc(unit_cost));
   end if;
@@ -188,7 +200,7 @@ begin
     if v_product.track_stock and v_product.stock_quantity < v_total_qty then
       raise exception 'Stock insuffisant pour : %', v_product.name;
     end if;
-    v_line_total := v_qty * v_product.sale_price;
+    v_line_total := round(v_qty * v_product.sale_price);
     v_subtotal := v_subtotal + v_line_total;
   end loop;
 
@@ -209,7 +221,7 @@ begin
     select * into v_product from public.products
       where id=(v_item->>'product_id')::uuid and maquis_id=p_maquis_id and active=true
       for update;
-    v_line_total := v_qty * v_product.sale_price;
+    v_line_total := round(v_qty * v_product.sale_price);
     insert into public.order_items (
       maquis_id, order_id, product_id, product_name, quantity, unit_price, line_total, notes
     ) values (
