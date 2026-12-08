@@ -39,7 +39,7 @@ function AuthScreen() {
         const { error } = await supabase.auth.signUp({
           email: form.email.trim(),
           password: form.password,
-          options: { emailRedirectTo: window.location.href, data: {
+          options: { emailRedirectTo: "https://tbvjmt-gestion.web.app", data: {
             business_name: form.business_name.trim(),
             owner_name: form.owner_name.trim(),
             phone: form.phone.trim(),
