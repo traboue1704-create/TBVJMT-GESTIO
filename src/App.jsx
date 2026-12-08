@@ -225,6 +225,13 @@ export default function App() {
     else { notify("Invitation annulée."); await loadStaffData(); }
   }
 
+  async function changeStaffRole(person, role) {
+    if (role===person.role) return;
+    const {error}=await supabase.from("staff_members").update({role}).eq("id",person.id).eq("maquis_id",maquis.id);
+    if(error) notify(error.message);
+    else { notify("Rôle de "+person.full_name+" mis à jour."); await loadStaffData(); }
+  }
+
   async function loadData(id=maquis?.id) {
     if (!id) return;
     const [p,c,o,x,t,pay] = await Promise.all([
@@ -386,7 +393,7 @@ export default function App() {
         {page==="staff"&&<div className="staff-layout">
           <section className="section-card">
             <div className="section-head"><div><h2>Votre équipe</h2><p>Gérez les accès et les responsabilités de vos employés.</p></div><button className="btn primary" onClick={()=>{setInviteLink("");setModal("staff_invite");}}><Plus size={17}/> Inviter un employé</button></div>
-            {!staffMembers.length?<Empty icon={Users} title="Aucun employé pour le moment" text="Envoyez une invitation pour donner un accès individuel à votre équipe."/>:<div className="simple-list">{staffMembers.map(person=><div className="simple-row" key={person.id}><div className="recent-icon"><Users size={17}/></div><div className="recent-info"><b>{person.full_name}</b><small>{{manager:"Gérant",server:"Serveur",cashier:"Caissier",stock_manager:"Responsable du stock"}[person.role]||person.role} · Depuis le {dateLabel(person.created_at)}</small></div><div className="recent-right"><span className={"active-pill "+(person.active?"on":"off")}>{person.active?"Actif":"Désactivé"}</span><button className="btn outline staff-toggle" onClick={()=>toggleStaffMember(person)}>{person.active?"Désactiver":"Réactiver"}</button></div></div>)}</div>}
+            {!staffMembers.length?<Empty icon={Users} title="Aucun employé pour le moment" text="Envoyez une invitation pour donner un accès individuel à votre équipe."/>:<div className="simple-list">{staffMembers.map(person=><div className="simple-row" key={person.id}><div className="recent-icon"><Users size={17}/></div><div className="recent-info"><b>{person.full_name}</b><small>{{manager:"Gérant",server:"Serveur",cashier:"Caissier",stock_manager:"Responsable du stock"}[person.role]||person.role} · Depuis le {dateLabel(person.created_at)}</small></div><div className="recent-right"><select className="staff-role-select" aria-label={"Rôle de "+person.full_name} value={person.role} onChange={e=>changeStaffRole(person,e.target.value)}><option value="manager">Gérant</option><option value="server">Serveur</option><option value="cashier">Caissier</option><option value="stock_manager">Responsable du stock</option></select><span className={"active-pill "+(person.active?"on":"off")}>{person.active?"Actif":"Désactivé"}</span><button className="btn outline staff-toggle" onClick={()=>toggleStaffMember(person)}>{person.active?"Désactiver":"Réactiver"}</button></div></div>)}</div>}
           </section>
           <section className="section-card">
             <div className="section-head"><div><h2>Invitations</h2><p>Les liens en attente expirent après 7 jours.</p></div><span className="soft-badge">{staffInvitations.filter(i=>i.status==="pending"&&new Date(i.expires_at)>new Date()).length} en attente</span></div>
