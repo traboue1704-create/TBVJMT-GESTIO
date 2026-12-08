@@ -598,6 +598,33 @@ export default function App() {
     if (modal) setModalError(message);
     else notify(message);
   }
+  async function saveSettings(e) {
+    e.preventDefault();
+    if (!maquis?.id || staff) return;
+    const values={business_name:settingsForm.business_name.trim(),owner_name:settingsForm.owner_name.trim(),phone:settingsForm.phone.trim()||null,address:settingsForm.address.trim()||null};
+    if (!values.business_name || !values.owner_name) return notify("Le nom du maquis et le nom du propriétaire sont obligatoires.");
+    setSettingsSaving(true);
+    try {
+      const {error}=await supabase.from("maquis").update(values).eq("id",maquis.id);
+      if(error) throw error;
+      setMaquis(current=>({...current,...values}));
+      notify("Les informations du maquis ont été mises à jour.");
+    } catch(error) { notifyError(error,"Impossible d’enregistrer les paramètres du maquis."); }
+    finally { setSettingsSaving(false); }
+  }
+  async function changePassword(e) {
+    e.preventDefault();
+    if(passwordForm.password.length<8) return notify("Le nouveau mot de passe doit contenir au moins 8 caractères.");
+    if(passwordForm.password!==passwordForm.confirmation) return notify("Les deux mots de passe ne correspondent pas.");
+    setPasswordSaving(true);
+    try {
+      const {error}=await supabase.auth.updateUser({password:passwordForm.password});
+      if(error) throw error;
+      setPasswordForm({password:"",confirmation:""});
+      notify("Votre mot de passe a été modifié.");
+    } catch(error) { notifyError(error,"Impossible de modifier le mot de passe. Reconnectez-vous puis réessayez."); }
+    finally { setPasswordSaving(false); }
+  }
   async function signOut() { await supabase.auth.signOut(); setPage("overview"); setIsSuperAdmin(false); setAdminMaquis([]); }
 
   async function updateAdminMaquis(maquisId, status, paidUntil, manualSuspended) {
@@ -812,7 +839,7 @@ export default function App() {
   if (isSuperAdmin) return <SuperAdminPanel maquisList={adminMaquis} onUpdate={updateAdminMaquis} onSignOut={signOut} />;
   if (!maquis) return <div className="splash"><div className="loader"/><b>Préparation de votre espace</b><span>{loading?"Chargement des données…":"Vérification du compte…"}</span><button className="btn outline" onClick={signOut}>Se déconnecter</button></div>;
 
-  const title = nav.find(n=>n.id===page)?.label || "Vue d'ensemble";
+  const title = page==="settings" ? "Paramètres" : (nav.find(n=>n.id===page)?.label || "Vue d'ensemble");
   const subscriptionExpired = maquis.manual_suspended || (maquis.subscription_status==="trial" && new Date(maquis.trial_ends_at)<new Date()) || (maquis.subscription_status==="active" && maquis.paid_until && new Date(maquis.paid_until)<new Date());
 
   return <div className="app-shell">
@@ -822,7 +849,7 @@ export default function App() {
       <div className="business-switch"><div className="business-avatar">{maquis.business_name?.slice(0,1)?.toUpperCase()||"M"}</div><div><b>{maquis.business_name}</b><small>{staff?`Employé • ${staff.role}`:"Espace propriétaire"}</small></div><ChevronDown size={15}/></div>
       <div className="nav-caption">MENU PRINCIPAL</div>
       <nav className="main-nav">{allowedNav.map(n=><button key={n.id} className={page===n.id?"active":""} onClick={()=>{setPage(n.id);setSidebarOpen(false);setSearch("");}}><n.icon size={18}/><span>{n.label}</span>{n.id==="products"&&<small>{products.length}</small>}</button>)}</nav>
-      <div className="sidebar-bottom"><div className="help-card"><div className="help-icon"><Coffee size={18}/></div><b>Un outil pour votre maquis</b><p>Gardez un œil sur votre activité, chaque jour.</p></div><button className="nav-link" onClick={()=>notify("Les paramètres seront disponibles dans une prochaine version.")}><Settings size={17}/> Paramètres</button><button className="profile-row" onClick={signOut}><div className="profile-avatar">{session.user.email?.slice(0,1).toUpperCase()}</div><div><b>{staff?.full_name||maquis.owner_name||"Mon compte"}</b><small>{session.user.email}</small></div><LogOut size={17}/></button></div>
+      <div className="sidebar-bottom"><div className="help-card"><div className="help-icon"><Coffee size={18}/></div><b>Un outil pour votre maquis</b><p>Gardez un œil sur votre activité, chaque jour.</p></div><button className={`nav-link ${page==="settings"?"settings-active":""}`} onClick={()=>{setPage("settings");setSidebarOpen(false);setSearch("");}}><Settings size={17}/> Paramètres</button><button className="profile-row" onClick={signOut}><div className="profile-avatar">{session.user.email?.slice(0,1).toUpperCase()}</div><div><b>{staff?.full_name||maquis.owner_name||"Mon compte"}</b><small>{session.user.email}</small></div><LogOut size={17}/></button></div>
     </aside>
     {sidebarOpen&&<div className="scrim" onClick={()=>setSidebarOpen(false)}/>}
     <main className="main-area">
