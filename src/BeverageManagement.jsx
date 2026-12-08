@@ -217,8 +217,8 @@ export default function BeverageManagement({ maquis, products, staff, onRefresh,
     await runSave(async () => {
       const {error} = await supabase.rpc("record_supplier_container_return",{
         p_maquis_id:maquis.id,p_supplier_id:returnForm.supplier_id,p_product_id:returnForm.product_id,
-        p_empty_quantity:empty,p_full_units_received:full,p_return_mode:returnForm.return_mode,
-        p_deposit_recovered:recovered,p_notes:returnForm.notes.trim()||null
+        p_empty_quantity:empty,p_full_units_received:full,p_return_mode:isManager?returnForm.return_mode:"exchange",
+        p_deposit_recovered:isManager?recovered:0,p_notes:returnForm.notes.trim()||null
       });
       if (error) throw error;
       setReturnForm(f=>({...f,empty_quantity:"",full_units_received:"0",deposit_recovered:"0",notes:""}));
@@ -358,14 +358,14 @@ export default function BeverageManagement({ maquis, products, staff, onRefresh,
           <div className="alert success">Bouteilles vides disponibles : <b>{returnBalance}</b></div>
           <label className="field"><span>Nombre de bouteilles vides remises</span><input type="number" min="1" max={returnBalance} step="1" value={returnForm.empty_quantity} onChange={e=>setReturnForm(f=>({...f,empty_quantity:e.target.value}))} required/></label>
           <label className="field"><span>Bouteilles pleines reçues en échange</span><input type="number" min="0" step="1" value={returnForm.full_units_received} onChange={e=>setReturnForm(f=>({...f,full_units_received:e.target.value}))}/><small className="form-hint">Ces bouteilles seront ajoutées au stock. Mettez 0 si le fournisseur ne livre pas encore les pleines.</small></label>
-          <label className="field"><span>Mode de récupération de la consigne</span><select value={returnForm.return_mode} onChange={e=>setReturnForm(f=>({...f,return_mode:e.target.value}))}><option value="exchange">Échange contre des bouteilles pleines</option><option value="cash">Remboursement en argent</option><option value="credit">Déduction sur une prochaine commande</option></select></label>
+          {isManager?<label className="field"><span>Mode de récupération de la consigne</span><select value={returnForm.return_mode} onChange={e=>setReturnForm(f=>({...f,return_mode:e.target.value}))}><option value="exchange">Échange contre des bouteilles pleines</option><option value="cash">Remboursement en argent</option><option value="credit">Déduction sur une prochaine commande</option></select></label>:<div className="alert success">Les retours sont enregistrés comme des échanges contre des bouteilles pleines.</div>}
           {isManager&&<label className="field"><span>Montant de consigne récupéré (FCFA)</span><input type="number" min="0" step="1" value={returnForm.deposit_recovered} onChange={e=>setReturnForm(f=>({...f,deposit_recovered:e.target.value}))}/><small className="form-hint">Saisissez 0 si aucune somme n'a été récupérée ou créditée.</small></label>}
           <label className="field"><span>Notes (facultatif)</span><textarea rows="2" value={returnForm.notes} onChange={e=>setReturnForm(f=>({...f,notes:e.target.value}))}/></label>
           <button className="btn primary" disabled={saving||!returnForm.product_id||!returnForm.supplier_id}>Enregistrer le retour</button>
         </form>
       </section>
       <section className="section-card"><div className="section-head"><div><h2>Historique des retours</h2><p>Bouteilles vides remises et bouteilles pleines reçues.</p></div></div>
-        {!returns.length?<p className="muted">Aucun retour enregistré.</p>:<div className="simple-list">{returns.slice(0,returnsVisible).map(r=>{const s=suppliers.find(x=>x.id===r.supplier_id);const p=products.find(x=>x.id===r.product_id);return <div className="simple-row" key={r.id}><div className="recent-info"><b>{s?.name||"Fournisseur"} · {p?.name||"Boisson"}</b><small>{dateLabel(r.return_date)} · {r.empty_quantity} vide(s) remises · {r.full_units_received} pleine(s) reçues · {({exchange:"Échange",cash:"Argent",credit:"Crédit"}[r.return_mode]||r.return_mode)}</small></div><div className="recent-right"><b>{money(r.deposit_recovered)}</b><small>Consigne récupérée</small></div></div>})}</div>}{returns.length>returnsVisible&&<div className="load-more-wrap"><button className="btn outline" onClick={()=>setReturnsVisible(n=>n+20)}>Afficher plus</button></div>}
+        {!returns.length?<p className="muted">Aucun retour enregistré.</p>:<div className="simple-list">{returns.slice(0,returnsVisible).map(r=>{const s=suppliers.find(x=>x.id===r.supplier_id);const p=products.find(x=>x.id===r.product_id);return <div className="simple-row" key={r.id}><div className="recent-info"><b>{s?.name||"Fournisseur"} · {p?.name||"Boisson"}</b><small>{dateLabel(r.return_date)} · {r.empty_quantity} vide(s) remises · {r.full_units_received} pleine(s) reçues · {({exchange:"Échange",cash:"Argent",credit:"Crédit"}[r.return_mode]||r.return_mode)}</small></div><div className="recent-right">{isManager&&<><b>{money(r.deposit_recovered)}</b><small>Consigne récupérée</small></>}</div></div>})}</div>}{returns.length>returnsVisible&&<div className="load-more-wrap"><button className="btn outline" onClick={()=>setReturnsVisible(n=>n+20)}>Afficher plus</button></div>}
       </section>
     </div>}
 
