@@ -75,3 +75,24 @@
 .admin-maquis-actions .btn{height:34px;font-size:10px}
 @media(max-width:850px){.admin-maquis-row{grid-template-columns:1fr 1fr}.admin-maquis-actions{grid-column:1/-1;grid-template-columns:1fr 1fr}.admin-maquis-actions .field{grid-column:1/-1}}
 @media(max-width:560px){.admin-topbar{padding:0 17px}.admin-content{padding:24px 15px}.admin-welcome h2{font-size:22px}.admin-toolbar{flex-direction:column}.admin-toolbar .searchbox{width:100%;max-width:none}.admin-toolbar .report-period{width:100%}.admin-stats{grid-template-columns:repeat(2,1fr)}.admin-maquis-row{grid-template-columns:1fr;gap:10px}.admin-maquis-actions{grid-template-columns:1fr}.admin-maquis-actions .field,.admin-maquis-actions .btn{grid-column:auto}.admin-user{gap:7px}.admin-chip{display:none}.admin-user .btn{padding:0 10px;font-size:9px}}
+
+
+/* Correctif : accès permanent à la déconnexion dans la barre latérale */
+.sidebar{
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  scrollbar-width:thin;
+  scrollbar-color:#555d50 #1d211b;
+}
+.sidebar-bottom{
+  flex-shrink:0;
+}
+.profile-row{
+  position:sticky;
+  bottom:0;
+  background:#1d211b;
+  z-index:2;
+}
+@media (max-height:760px) and (min-width:801px){
+  .help-card{display:none}
+}
