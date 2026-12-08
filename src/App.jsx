@@ -103,6 +103,8 @@ export default function App() {
   const [session, setSession] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [maquis, setMaquis] = useState(null);
+  const [isSuperAdmin, setIsSuperAdmin] = useState(false);
+  const [adminMaquis, setAdminMaquis] = useState([]);
   const [staff, setStaff] = useState(null);
   const [staffMembers, setStaffMembers] = useState([]);
   const [staffInvitations, setStaffInvitations] = useState([]);
@@ -146,6 +148,22 @@ export default function App() {
     setLoading(true);
     try {
       const uid = session.user.id;
+      const adminCheck = await supabase.rpc("is_super_admin");
+      if (adminCheck.error) throw adminCheck.error;
+      if (adminCheck.data === true) {
+        const {data: allMaquis, error: adminListError} = await supabase
+          .from("maquis")
+          .select("id,business_name,owner_name,phone,address,subscription_status,trial_started_at,trial_ends_at,paid_until,manual_suspended,created_at")
+          .order("created_at", {ascending:false});
+        if (adminListError) throw adminListError;
+        setIsSuperAdmin(true);
+        setAdminMaquis(allMaquis || []);
+        setMaquis(null);
+        setStaff(null);
+        return;
+      }
+      setIsSuperAdmin(false);
+      setAdminMaquis([]);
       const inviteToken = new URLSearchParams(window.location.search).get("invite");
       if (inviteToken) {
         const {error: inviteError} = await supabase.rpc("accept_staff_invitation", {p_token:inviteToken});
@@ -282,7 +300,30 @@ export default function App() {
   }
 
   function notify(msg) { setToast(msg); window.clearTimeout(notify.timer); notify.timer=window.setTimeout(()=>setToast(""),4200); }
-  async function signOut() { await supabase.auth.signOut(); setPage("overview"); }
+  async function signOut() { await supabase.auth.signOut(); setPage("overview"); setIsSuperAdmin(false); setAdminMaquis([]); }
+
+  async function updateAdminMaquis(maquisId, status, paidUntil, manualSuspended) {
+    try {
+      const {error} = await supabase.rpc("admin_update_maquis_subscription", {
+        p_maquis_id:maquisId,
+        p_subscription_status:status,
+        p_paid_until:paidUntil || null,
+        p_manual_suspended:manualSuspended
+      });
+      if (error) throw error;
+      const {data,error:readError} = await supabase
+        .from("maquis")
+        .select("id,business_name,owner_name,phone,address,subscription_status,trial_started_at,trial_ends_at,paid_until,manual_suspended,created_at")
+        .order("created_at", {ascending:false});
+      if (readError) throw readError;
+      setAdminMaquis(data || []);
+      notify("Abonnement du maquis mis à jour.");
+      return true;
+    } catch(error) {
+      notify(error.message || "Impossible de modifier cet abonnement.");
+      return false;
+    }
+  }
 
   const isOwner = !staff;
   const allowedNav = nav.filter(n => {
@@ -423,6 +464,7 @@ export default function App() {
 
   if (authLoading) return <div className="splash"><div className="splash-logo"><Utensils/></div><b>TBVJMT GESTION</b><span>Chargement de votre espace…</span></div>;
   if (!session) return <AuthScreen/>;
+  if (isSuperAdmin) return <SuperAdminPanel maquisList={adminMaquis} onUpdate={updateAdminMaquis} onSignOut={signOut} />;
   if (!maquis) return <div className="splash"><div className="loader"/><b>Préparation de votre espace</b><span>{loading?"Chargement des données…":"Vérification du compte…"}</span><button className="btn outline" onClick={signOut}>Se déconnecter</button></div>;
 
   const title = nav.find(n=>n.id===page)?.label || "Vue d'ensemble";
@@ -495,6 +537,64 @@ export default function App() {
     </Modal>}
     {modal==="payment"&&<Modal title="Enregistrer un paiement" onClose={()=>setModal("")}><form className="modal-form" onSubmit={savePayment}><label className="field"><span>Commande à régler</span><select value={paymentForm.order_id} onChange={e=>{const id=e.target.value;const order=orders.find(o=>o.id===id);const paid=payments.filter(p=>p.order_id===id).reduce((a,p)=>a+Number(p.amount),0);setPaymentForm(p=>({...p,order_id:id,amount:order?String(Math.max(0,Number(order.total)-paid)):""}));}} required><option value="">Choisir une commande</option>{orders.filter(o=>o.status!=="cancelled").map(o=>{const paid=payments.filter(p=>p.order_id===o.id).reduce((a,p)=>a+Number(p.amount),0);const due=Math.max(0,Number(o.total)-paid);return due>0?<option key={o.id} value={o.id}>Commande #{o.order_number} · Reste {money(due)}</option>:null;})}</select></label><Field label="Montant reçu (FCFA)" type="number" value={paymentForm.amount} onChange={v=>setPaymentForm(p=>({...p,amount:v}))} required/><label className="field"><span>Mode de paiement</span><select value={paymentForm.payment_method} onChange={e=>setPaymentForm(p=>({...p,payment_method:e.target.value}))}><option value="cash">Espèces</option><option value="mobile_money">Mobile Money</option><option value="card">Carte bancaire</option><option value="bank_transfer">Virement</option><option value="other">Autre</option></select></label><Field label="Référence (facultatif)" value={paymentForm.reference} onChange={v=>setPaymentForm(p=>({...p,reference:v}))}/><div className="modal-actions"><button type="button" className="btn outline" onClick={()=>setModal("")}>Annuler</button><button className="btn primary"><Check size={16}/> Enregistrer</button></div></form></Modal>}
     {toast&&<div className="toast"><Check size={17}/>{toast}<button onClick={()=>setToast("")}><X size={15}/></button></div>}
+  </div>;
+}
+
+
+function SuperAdminPanel({maquisList,onUpdate,onSignOut}) {
+  const [search,setSearch] = useState("");
+  const [filter,setFilter] = useState("all");
+  const [busyId,setBusyId] = useState("");
+  const filtered = maquisList.filter(item => {
+    const term = search.trim().toLowerCase();
+    const matchesText = !term || [item.business_name,item.owner_name,item.phone,item.address].some(value => String(value||"").toLowerCase().includes(term));
+    const matchesStatus = filter==="all" || (filter==="suspended" ? item.manual_suspended || item.subscription_status==="suspended" : item.subscription_status===filter);
+    return matchesText && matchesStatus;
+  });
+  const active = maquisList.filter(item => item.subscription_status==="active" && !item.manual_suspended).length;
+  const trials = maquisList.filter(item => item.subscription_status==="trial" && !item.manual_suspended && new Date(item.trial_ends_at)>=new Date()).length;
+  const suspended = maquisList.filter(item => item.manual_suspended || item.subscription_status==="suspended" || (item.subscription_status==="trial" && new Date(item.trial_ends_at)<new Date()) || (item.subscription_status==="active" && item.paid_until && new Date(item.paid_until)<new Date())).length;
+  const statusLabel = item => item.manual_suspended || item.subscription_status==="suspended" ? "Suspendu" : item.subscription_status==="trial" ? (new Date(item.trial_ends_at)<new Date()?"Essai expiré":"Période d’essai") : "Actif";
+  const dateInput = value => value ? new Date(value).toISOString().slice(0,10) : "";
+  async function toggle(item) {
+    const suspend = !(item.manual_suspended || item.subscription_status==="suspended");
+    setBusyId(item.id);
+    await onUpdate(item.id, suspend ? "suspended" : "active", item.paid_until, suspend);
+    setBusyId("");
+  }
+  async function updateEndDate(item,value) {
+    setBusyId(item.id);
+    await onUpdate(item.id, item.subscription_status, value ? new Date(value+"T23:59:59").toISOString() : null, item.manual_suspended);
+    setBusyId("");
+  }
+  return <div className="admin-shell">
+    <header className="admin-topbar">
+      <div className="brand-mark"><span className="brand-icon"><Utensils size={20}/></span><span>TBVJMT <b>GESTION</b></span></div>
+      <div className="admin-user"><span className="admin-chip">SUPER ADMIN</span><button className="btn outline" onClick={onSignOut}><LogOut size={16}/> Déconnexion</button></div>
+    </header>
+    <main className="admin-content">
+      <div className="welcome-row admin-welcome"><div><span className="eyebrow">ADMINISTRATION DE LA PLATEFORME</span><h2>Supervision des maquis</h2><p>Consultez les espaces inscrits et gérez leur accès et leur abonnement.</p></div></div>
+      <div className="stats-grid admin-stats">
+        <div className="stat-card"><div className="stat-icon orange"><Utensils size={18}/></div><span className="stat-label">Maquis inscrits</span><strong>{maquisList.length}</strong><small>Total des espaces créés</small></div>
+        <div className="stat-card"><div className="stat-icon green"><Check size={18}/></div><span className="stat-label">Abonnements actifs</span><strong>{active}</strong><small>Accès actif sans suspension</small></div>
+        <div className="stat-card"><div className="stat-icon blue"><Clock3 size={18}/></div><span className="stat-label">Périodes d’essai</span><strong>{trials}</strong><small>Essais encore valides</small></div>
+        <div className="stat-card"><div className="stat-icon red"><Activity size={18}/></div><span className="stat-label">Accès suspendus / expirés</span><strong>{suspended}</strong><small>À vérifier ou régulariser</small></div>
+      </div>
+      <section className="section-card admin-list-card">
+        <div className="section-head"><div><h2>Maquis enregistrés</h2><p>Les informations sont chargées directement depuis Supabase.</p></div><span className="soft-badge">{filtered.length} résultat(s)</span></div>
+        <div className="admin-toolbar">
+          <div className="searchbox"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Rechercher un maquis, propriétaire, téléphone…"/></div>
+          <select className="report-period" value={filter} onChange={e=>setFilter(e.target.value)}><option value="all">Tous les statuts</option><option value="trial">Période d’essai</option><option value="active">Actifs</option><option value="suspended">Suspendus / expirés</option></select>
+        </div>
+        {!filtered.length ? <Empty icon={Users} title="Aucun maquis trouvé" text={maquisList.length ? "Modifiez votre recherche ou le filtre de statut." : "Aucun maquis n’est encore enregistré sur la plateforme."}/> :
+          <div className="admin-maquis-list">{filtered.map(item=><article className="admin-maquis-row" key={item.id}>
+            <div className="admin-maquis-main"><div className="business-avatar">{item.business_name?.slice(0,1)?.toUpperCase()||"M"}</div><div><b>{item.business_name}</b><small>{item.owner_name||"Propriétaire non renseigné"} · Inscrit le {dateLabel(item.created_at)}</small><small>{item.phone||"Téléphone non renseigné"}{item.address?" · "+item.address:""}</small></div></div>
+            <div className="admin-maquis-status"><span className={"active-pill "+(statusLabel(item)==="Actif"?"on":statusLabel(item)==="Période d’essai"?"on":"off")}>{statusLabel(item)}</span><small>{item.subscription_status==="trial"?"Fin d’essai : "+dateLabel(item.trial_ends_at):item.paid_until?"Payé jusqu’au : "+dateLabel(item.paid_until):"Aucune échéance de paiement"}</small></div>
+            <div className="admin-maquis-actions"><label className="field"><span>Fin d’abonnement</span><input type="date" defaultValue={dateInput(item.paid_until)} onChange={e=>{item._nextPaidUntil=e.target.value;}}/></label><button className="btn outline" disabled={busyId===item.id} onClick={()=>updateEndDate(item,item._nextPaidUntil ?? dateInput(item.paid_until))}>{busyId===item.id?"Enregistrement…":"Enregistrer la date"}</button><button className={"btn "+(item.manual_suspended||item.subscription_status==="suspended"?"primary":"outline")} disabled={busyId===item.id} onClick={()=>toggle(item)}>{item.manual_suspended||item.subscription_status==="suspended"?"Réactiver l’accès":"Suspendre l’accès"}</button></div>
+          </article>)}</div>}
+      </section>
+      <footer className="footer"><span>© {new Date().getFullYear()} TBVJMT GESTION</span><span>Administration sécurisée</span></footer>
+    </main>
   </div>;
 }
 
