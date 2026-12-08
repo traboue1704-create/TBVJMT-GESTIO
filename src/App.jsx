@@ -161,8 +161,12 @@ export default function App() {
   const [categories, setCategories] = useState([]);
   const [orders, setOrders] = useState([]);
   const [expenses, setExpenses] = useState([]);
+  const [expensesHasMore, setExpensesHasMore] = useState(false);
+  const [expensesLoadingMore, setExpensesLoadingMore] = useState(false);
   const [tables, setTables] = useState([]);
   const [payments, setPayments] = useState([]);
+  const [paymentsHasMore, setPaymentsHasMore] = useState(false);
+  const [paymentsLoadingMore, setPaymentsLoadingMore] = useState(false);
   const [stockMovements, setStockMovements] = useState([]);
   const [stockForm, setStockForm] = useState({product_id:"",movement_type:"in",quantity:"",unit_cost:"",reason:""});
   const [reportPeriod, setReportPeriod] = useState("month");
@@ -339,13 +343,37 @@ export default function App() {
       supabase.from("products").select("*").eq("maquis_id",id).order("name"),
       supabase.from("product_categories").select("*").eq("maquis_id",id).order("name"),
       supabase.from("orders").select("id,order_number,order_type,customer_name,total,status,created_at").eq("maquis_id",id).order("created_at",{ascending:false}).limit(8),
-      supabase.from("expenses").select("id,title,amount,expense_date,category").eq("maquis_id",id).order("expense_date",{ascending:false}).limit(8),
+      supabase.from("expenses").select("id,title,amount,expense_date,category").eq("maquis_id",id).order("expense_date",{ascending:false}).range(0,19),
       supabase.from("restaurant_tables").select("id,table_name,status,capacity").eq("maquis_id",id).order("table_name"),
-      supabase.from("payments").select("id,order_id,amount,payment_method,reference,paid_at").eq("maquis_id",id).order("paid_at",{ascending:false}).limit(50),
+      supabase.from("payments").select("id,order_id,amount,payment_method,reference,paid_at").eq("maquis_id",id).order("paid_at",{ascending:false}).range(0,19),
       supabase.from("stock_movements").select("id,product_id,movement_type,quantity,unit_cost,reason,created_at").eq("maquis_id",id).order("created_at",{ascending:false}).limit(100)
     ]);
     for (const r of [p,c,o,x,t,pay,sm]) if (r.error) throw r.error;
-    setProducts(p.data||[]); setCategories(c.data||[]); setOrders(o.data||[]); setExpenses(x.data||[]); setTables(t.data||[]); setPayments(pay.data||[]); setStockMovements(sm.data||[]);
+    setProducts(p.data||[]); setCategories(c.data||[]); setOrders(o.data||[]); setExpenses(x.data||[]); setExpensesHasMore((x.data||[]).length===20); setTables(t.data||[]); setPayments(pay.data||[]); setPaymentsHasMore((pay.data||[]).length===20); setStockMovements(sm.data||[]);
+  }
+
+  async function loadMoreExpenses() {
+    if (!maquis?.id || expensesLoadingMore || !expensesHasMore) return;
+    setExpensesLoadingMore(true);
+    try {
+      const {data,error}=await supabase.from("expenses").select("id,title,amount,expense_date,category").eq("maquis_id",maquis.id).order("expense_date",{ascending:false}).range(expenses.length,expenses.length+19);
+      if(error) throw error;
+      setExpenses(current=>[...current,...(data||[])]);
+      setExpensesHasMore((data||[]).length===20);
+    } catch(error) { notify(error.message||"Impossible de charger les dépenses suivantes."); }
+    finally { setExpensesLoadingMore(false); }
+  }
+
+  async function loadMorePayments() {
+    if (!maquis?.id || paymentsLoadingMore || !paymentsHasMore) return;
+    setPaymentsLoadingMore(true);
+    try {
+      const {data,error}=await supabase.from("payments").select("id,order_id,amount,payment_method,reference,paid_at").eq("maquis_id",maquis.id).order("paid_at",{ascending:false}).range(payments.length,payments.length+19);
+      if(error) throw error;
+      setPayments(current=>[...current,...(data||[])]);
+      setPaymentsHasMore((data||[]).length===20);
+    } catch(error) { notify(error.message||"Impossible de charger les paiements suivants."); }
+    finally { setPaymentsLoadingMore(false); }
   }
 
   function notify(msg) { setToast(msg); window.clearTimeout(notify.timer); notify.timer=window.setTimeout(()=>setToast(""),4200); }
@@ -556,14 +584,14 @@ export default function App() {
         {page==="categories"&&<section className="section-card"><div className="section-head"><div><h2>Catégories</h2><p>Classez vos produits pour les retrouver facilement.</p></div><button className="btn primary" onClick={()=>setModal("category")}><Plus size={17}/> Ajouter une catégorie</button></div>{categories.length===0?<Empty icon={Tag} title="Aucune catégorie" text="Créez votre première catégorie pour organiser vos produits."/>:<div className="category-grid">{categories.map(c=><div className="category-tile" key={c.id}><div className="category-symbol"><Tag/></div><div><b>{c.name}</b><small>{products.filter(p=>p.category_id===c.id).length} produit(s)</small></div><button className="icon-btn danger" onClick={()=>deleteCategory(c)}><Trash2 size={16}/></button></div>)}</div>}</section>}
         {page==="tables"&&<section className="section-card"><div className="section-head"><div><h2>Tables du maquis</h2><p>Ajoutez vos tables et modifiez leur disponibilité.</p></div><button className="btn primary" onClick={()=>setModal("table")}><Plus size={17}/> Ajouter une table</button></div>{tables.length===0?<Empty icon={Table2} title="Aucune table" text="Ajoutez les tables de votre salle pour les associer aux commandes."/>:<div className="category-grid">{tables.map(t=><div className="category-tile" key={t.id}><div className="category-symbol"><Table2/></div><div><b>{t.table_name}</b><small>{t.capacity} places · {({available:"Disponible",occupied:"Occupée",reserved:"Réservée",inactive:"Inactive"}[t.status]||t.status)}</small></div><select aria-label={`État de ${t.table_name}`} value={t.status} onChange={e=>updateTableStatus(t,e.target.value)}><option value="available">Disponible</option><option value="occupied">Occupée</option><option value="reserved">Réservée</option><option value="inactive">Inactive</option></select></div>)}</div>}</section>}
         {page==="orders"&&<OrdersPanel orders={orders} products={products.filter(p=>p.active)} tables={tables} onCreate={createOrder}/> }
-        {page==="payments"&&<section className="section-card"><div className="section-head"><div><h2>Paiements reçus</h2><p>Enregistrez les règlements et consultez l'historique.</p></div><button className="btn primary" onClick={()=>setModal("payment")}><Plus size={17}/> Enregistrer un paiement</button></div>{payments.length===0?<Empty icon={CreditCard} title="Aucun paiement" text="Les paiements enregistrés apparaîtront ici."/>:<div className="simple-list">{payments.map(p=>{const order=orders.find(o=>o.id===p.order_id);return <div className="simple-row" key={p.id}><div className="recent-icon"><CreditCard size={17}/></div><div className="recent-info"><b>Commande #{order?.order_number||String(p.order_id).slice(0,8)}</b><small>{({cash:"Espèces",mobile_money:"Mobile Money",card:"Carte bancaire",bank_transfer:"Virement",other:"Autre"}[p.payment_method]||p.payment_method)} · {dateLabel(p.paid_at)}</small></div><div className="recent-right"><b>{money(p.amount)}</b><small>{p.reference||"Sans référence"}</small></div></div>})}</div>}</section>}
+        {page==="payments"&&<section className="section-card"><div className="section-head"><div><h2>Paiements reçus</h2><p>Enregistrez les règlements et consultez l'historique.</p></div><button className="btn primary" onClick={()=>setModal("payment")}><Plus size={17}/> Enregistrer un paiement</button></div>{payments.length===0?<Empty icon={CreditCard} title="Aucun paiement" text="Les paiements enregistrés apparaîtront ici."/>:<div className="simple-list">{payments.map(p=>{const order=orders.find(o=>o.id===p.order_id);return <div className="simple-row" key={p.id}><div className="recent-icon"><CreditCard size={17}/></div><div className="recent-info"><b>Commande #{order?.order_number||String(p.order_id).slice(0,8)}</b><small>{({cash:"Espèces",mobile_money:"Mobile Money",card:"Carte bancaire",bank_transfer:"Virement",other:"Autre"}[p.payment_method]||p.payment_method)} · {dateLabel(p.paid_at)}</small></div><div className="recent-right"><b>{money(p.amount)}</b><small>{p.reference||"Sans référence"}</small></div></div>})}</div>}{paymentsHasMore&&<div className="load-more-wrap"><button className="btn outline" onClick={loadMorePayments} disabled={paymentsLoadingMore}>{paymentsLoadingMore?"Chargement…":"Afficher plus"}</button></div>}</section>}
         {page==="stock"&&<div className="staff-layout">
           <section className="section-card"><div className="section-head"><div><h2>État du stock</h2><p>Surveillez les quantités disponibles et les seuils d'alerte.</p></div><div className="stock-head-actions"><span className="soft-badge">{lowStock.length} alerte(s)</span><button className="btn primary" onClick={()=>{setStockForm({product_id:"",movement_type:"in",quantity:"",unit_cost:"",reason:""});setModal("stock");}}><Plus size={17}/> Mouvement de stock</button></div></div><ProductTable products={products.filter(p=>p.track_stock)} categories={categories} stockOnly/></section>
           <section className="section-card"><div className="section-head"><div><h2>Historique des mouvements</h2><p>Les 100 dernières entrées, sorties, ventes et corrections de stock.</p></div><span className="result-count">{stockMovements.length} mouvement(s)</span></div>
             {!stockMovements.length?<Empty icon={Boxes} title="Aucun mouvement enregistré" text="Les entrées, sorties manuelles et ventes apparaîtront ici."/>:<div className="simple-list">{stockMovements.map(movement=>{const product=products.find(p=>p.id===movement.product_id);const labels={in:"Entrée",out:"Sortie",adjustment:"Ajustement",sale:"Vente"};return <div className="simple-row" key={movement.id}><div className="recent-icon"><Boxes size={17}/></div><div className="recent-info"><b>{product?.name||"Produit"}</b><small>{labels[movement.movement_type]||movement.movement_type} · {dateLabel(movement.created_at)}{movement.reason?" · "+movement.reason:""}</small></div><div className="recent-right"><b>{movement.movement_type==="in"?"+":movement.movement_type==="out"||movement.movement_type==="sale"?"−":""}{money(movement.quantity).replace(" F","")} {product?.unit||""}</b><small>{money(Number(movement.unit_cost)*Number(movement.quantity))}</small></div></div>})}</div>}
           </section>
         </div>}
-        {page==="expenses"&&<section className="section-card"><div className="section-head"><div><h2>Dépenses</h2><p>Enregistrez les sorties d'argent de votre maquis. Les opérations restent conservées dans l'historique.</p></div><button className="btn primary" onClick={()=>setModal("expense")}><Plus size={17}/> Ajouter une dépense</button></div>{expenses.length===0?<Empty icon={CircleDollarSign} title="Aucune dépense" text="Ajoutez vos achats et autres dépenses pour suivre vos sorties."/>:<div className="simple-list">{expenses.map(x=><div className="simple-row" key={x.id}><div className="recent-icon"><CircleDollarSign size={17}/></div><div className="recent-info"><b>{x.title}</b><small>{x.category} · {dateLabel(x.expense_date)}</small></div><div className="recent-right"><b>{money(x.amount)}</b></div></div>)}</div>}</section>}
+        {page==="expenses"&&<section className="section-card"><div className="section-head"><div><h2>Dépenses</h2><p>Enregistrez les sorties d'argent de votre maquis. Les opérations restent conservées dans l'historique.</p></div><button className="btn primary" onClick={()=>setModal("expense")}><Plus size={17}/> Ajouter une dépense</button></div>{expenses.length===0?<Empty icon={CircleDollarSign} title="Aucune dépense" text="Ajoutez vos achats et autres dépenses pour suivre vos sorties."/>:<div className="simple-list">{expenses.map(x=><div className="simple-row" key={x.id}><div className="recent-icon"><CircleDollarSign size={17}/></div><div className="recent-info"><b>{x.title}</b><small>{x.category} · {dateLabel(x.expense_date)}</small></div><div className="recent-right"><b>{money(x.amount)}</b></div></div>)}</div>}{expensesHasMore&&<div className="load-more-wrap"><button className="btn outline" onClick={loadMoreExpenses} disabled={expensesLoadingMore}>{expensesLoadingMore?"Chargement…":"Afficher plus"}</button></div>}</section>}
         {page==="staff"&&<div className="staff-layout">
           <section className="section-card">
             <div className="section-head"><div><h2>Votre équipe</h2><p>Gérez les accès et les responsabilités de vos employés.</p></div><button className="btn primary" onClick={()=>{setInviteLink("");setModal("staff_invite");}}><Plus size={17}/> Inviter un employé</button></div>
