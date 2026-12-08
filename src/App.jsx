@@ -498,6 +498,65 @@ export default function App() {
   </div>;
 }
 
+function ReportsPanel({data,loading,period,onPeriodChange}) {
+  const validOrders=data.orders.filter(order=>order.status!=="cancelled");
+  const validOrderIds=new Set(validOrders.map(order=>order.id));
+  const sales=validOrders.reduce((sum,order)=>sum+Number(order.total||0),0);
+  const collected=data.payments.reduce((sum,payment)=>sum+Number(payment.amount||0),0);
+  const expenses=data.expenses.reduce((sum,expense)=>sum+Number(expense.amount||0),0);
+  const net=collected-expenses;
+  const average=validOrders.length?sales/validOrders.length:0;
+  const productTotals={};
+  data.items.filter(item=>validOrderIds.has(item.order_id)).forEach(item=>{
+    const key=item.product_name||"Produit";
+    if(!productTotals[key]) productTotals[key]={quantity:0,total:0};
+    productTotals[key].quantity+=Number(item.quantity||0);
+    productTotals[key].total+=Number(item.line_total||0);
+  });
+  const bestProducts=Object.entries(productTotals).sort((a,b)=>b[1].quantity-a[1].quantity).slice(0,5);
+  const dailyTotals={};
+  validOrders.forEach(order=>{
+    const day=String(order.created_at).slice(0,10);
+    dailyTotals[day]=(dailyTotals[day]||0)+Number(order.total||0);
+  });
+  const daily=Object.entries(dailyTotals).sort((a,b)=>a[0].localeCompare(b[0])).slice(-10);
+  const maxDaily=Math.max(1,...daily.map(item=>item[1]));
+  const paymentMethods={};
+  data.payments.forEach(payment=>{
+    const method=({cash:"Espèces",mobile_money:"Mobile Money",card:"Carte bancaire",bank_transfer:"Virement",other:"Autre"}[payment.payment_method]||payment.payment_method);
+    paymentMethods[method]=(paymentMethods[method]||0)+Number(payment.amount||0);
+  });
+  const periodLabel=({week:"7 derniers jours",month:"Mois en cours",year:"Année en cours"}[period]||"Période");
+  return <div className="reports-layout">
+    <section className="section-card">
+      <div className="section-head"><div><h2>Rapport d'activité</h2><p>Analyse des ventes, encaissements et dépenses · {periodLabel}</p></div><select className="report-period" value={period} onChange={e=>onPeriodChange(e.target.value)}><option value="week">7 derniers jours</option><option value="month">Mois en cours</option><option value="year">Année en cours</option></select></div>
+      {loading?<div className="report-loading"><div className="loader"/><span>Calcul des indicateurs…</span></div>:<>
+        <div className="stats-grid report-stats">
+          <div className="stat-card"><div className="stat-icon orange"><TrendingUp size={19}/></div><span className="stat-label">Ventes enregistrées</span><strong>{money(sales)}</strong><small>{validOrders.length} commande(s), hors annulations</small></div>
+          <div className="stat-card"><div className="stat-icon green"><CreditCard size={19}/></div><span className="stat-label">Paiements encaissés</span><strong>{money(collected)}</strong><small>{data.payments.length} règlement(s) reçu(s)</small></div>
+          <div className="stat-card"><div className="stat-icon red"><CircleDollarSign size={19}/></div><span className="stat-label">Dépenses</span><strong>{money(expenses)}</strong><small>{data.expenses.length} dépense(s) enregistrée(s)</small></div>
+          <div className="stat-card"><div className="stat-icon blue"><Activity size={19}/></div><span className="stat-label">Encaissements − dépenses</span><strong>{money(net)}</strong><small>Solde des flux de la période</small></div>
+        </div>
+        <div className="report-secondary"><div><span>Panier moyen</span><b>{money(average)}</b></div><div><span>Montant moyen encaissé par paiement</span><b>{money(data.payments.length?collected/data.payments.length:0)}</b></div></div>
+      </>}
+    </section>
+    {!loading&&<div className="reports-grid">
+      <section className="section-card"><div className="section-head"><div><h2>Ventes par jour</h2><p>Montant total des commandes enregistrées.</p></div></div>
+        {!daily.length?<Empty icon={BarChart3} title="Pas encore de ventes" text="Les ventes apparaîtront ici dès qu'une commande sera enregistrée."/>:<div className="report-bars">{daily.map(([day,value])=><div className="report-bar-row" key={day}><span>{new Intl.DateTimeFormat("fr-FR",{day:"2-digit",month:"short"}).format(new Date(day+"T12:00:00"))}</span><div className="report-bar-track"><i style={{width:((value/maxDaily)*100)+"%"}}/></div><b>{money(value)}</b></div>)}</div>}
+      </section>
+      <section className="section-card"><div className="section-head"><div><h2>Meilleures ventes</h2><p>Produits classés par quantité vendue.</p></div></div>
+        {!bestProducts.length?<Empty icon={Package} title="Aucun produit vendu" text="Le classement se remplira avec les commandes."/>:<div className="simple-list">{bestProducts.map(([name,value],index)=><div className="simple-row" key={name}><div className="report-rank">{index+1}</div><div className="recent-info"><b>{name}</b><small>{value.quantity} unité(s) vendue(s)</small></div><div className="recent-right"><b>{money(value.total)}</b></div></div>)}</div>}
+      </section>
+      <section className="section-card"><div className="section-head"><div><h2>Modes de paiement</h2><p>Répartition des encaissements.</p></div></div>
+        {!Object.keys(paymentMethods).length?<Empty icon={CreditCard} title="Aucun paiement" text="Les règlements apparaîtront ici."/>:<div className="simple-list">{Object.entries(paymentMethods).sort((a,b)=>b[1]-a[1]).map(([method,amount])=><div className="simple-row" key={method}><div className="recent-icon"><CreditCard size={17}/></div><div className="recent-info"><b>{method}</b><small>{collected?Math.round(amount/collected*100):0}% des encaissements</small></div><div className="recent-right"><b>{money(amount)}</b></div></div>)}</div>}
+      </section>
+      <section className="section-card"><div className="section-head"><div><h2>Dépenses récentes</h2><p>Les dernières dépenses de la période.</p></div></div>
+        {!data.expenses.length?<Empty icon={CircleDollarSign} title="Aucune dépense" text="Les dépenses enregistrées apparaîtront ici."/>:<div className="simple-list">{[...data.expenses].sort((a,b)=>String(b.expense_date).localeCompare(String(a.expense_date))).slice(0,6).map(expense=><div className="simple-row" key={expense.id}><div className="recent-info"><b>{expense.title}</b><small>{expense.category} · {dateLabel(expense.expense_date)}</small></div><div className="recent-right"><b>{money(expense.amount)}</b></div></div>)}</div>}
+      </section>
+    </div>}
+  </div>;
+}
+
 function Overview({maquis,products,orders,expenses,tables,todayTotal,todayOrders,lowStock,setPage}) {
   const totalStock = products.filter(p=>p.track_stock).reduce((s,p)=>s+Number(p.stock_quantity||0),0);
   const stats=[
