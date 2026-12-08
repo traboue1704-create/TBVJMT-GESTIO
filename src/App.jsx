@@ -7,6 +7,32 @@ import {
   Trash2, TrendingUp, Users, Utensils, X, Edit3, Download
 } from "lucide-react";
 import { supabase } from "./lib/supabase";
+let deferredPwaInstallPrompt = null;
+let pwaWasInstalled = false;
+if (typeof window !== "undefined") {
+  window.addEventListener("beforeinstallprompt", event => {
+    event.preventDefault();
+    deferredPwaInstallPrompt = event;
+    window.dispatchEvent(new Event("tbvjmt-install-ready"));
+  });
+  window.addEventListener("appinstalled", () => {
+    pwaWasInstalled = true;
+    deferredPwaInstallPrompt = null;
+    window.dispatchEvent(new Event("tbvjmt-installed"));
+  });
+}
+
+
+
+function BottleLogo({ size = 22 }) {
+  return <svg width={size} height={size} viewBox="0 0 64 64" fill="none" aria-hidden="true">
+    <path d="M12 39C22 51 43 43 53 29C58 22 57 15 53 11C54 22 43 31 31 34C22 37 16 37 12 35" stroke="#FF9A12" strokeWidth="5" strokeLinecap="round"/>
+    <path d="M24 12V18L20 23V48C20 52 23 55 27 55H37C41 55 44 52 44 48V23L40 18V12" stroke="white" strokeWidth="3.5" strokeLinejoin="round"/>
+    <path d="M25 10H39V16H25Z" fill="#FF8A00" stroke="white" strokeWidth="2"/>
+    <path d="M25 26H39V47C39 49 38 50 36 50H28C26 50 25 49 25 47Z" fill="#F07808"/>
+    <path d="M26 25H38" stroke="white" strokeWidth="2.5" strokeLinecap="round"/>
+  </svg>;
+}
 
 const money = (v) => new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 }).format(Number(v || 0)) + " F";
 const isFractionalUnit = (unit) => ["kg","g","gramme","grammes","l","litre","litres","ml","cl","m","metre","mètre"].includes(String(unit||"").trim().toLowerCase());
@@ -91,44 +117,41 @@ function TurnstileCaptcha({ siteKey, onToken, resetKey }) {
 
 
 function PwaInstallButton() {
-  const [installPrompt, setInstallPrompt] = useState(null);
+  const [installPrompt, setInstallPrompt] = useState(deferredPwaInstallPrompt);
   const [isIos, setIsIos] = useState(false);
+  const [isAndroid, setIsAndroid] = useState(false);
   const [installed, setInstalled] = useState(false);
-
   useEffect(() => {
-    setInstalled(window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true);
-    setIsIos(/iphone|ipad|ipod/i.test(window.navigator.userAgent) && !window.MSStream);
-    const onBeforeInstall = event => {
-      event.preventDefault();
-      setInstallPrompt(event);
-    };
-    const onInstalled = () => {
-      setInstalled(true);
-      setInstallPrompt(null);
-    };
-    window.addEventListener("beforeinstallprompt", onBeforeInstall);
-    window.addEventListener("appinstalled", onInstalled);
+    const standalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+    const ua = window.navigator.userAgent || "";
+    setInstalled(standalone || pwaWasInstalled);
+    setIsIos(/iphone|ipad|ipod/i.test(ua) && !window.MSStream);
+    setIsAndroid(/android/i.test(ua));
+    const syncPrompt = () => setInstallPrompt(deferredPwaInstallPrompt);
+    const onInstalled = () => { setInstalled(true); setInstallPrompt(null); };
+    window.addEventListener("tbvjmt-install-ready", syncPrompt);
+    window.addEventListener("tbvjmt-installed", onInstalled);
     return () => {
-      window.removeEventListener("beforeinstallprompt", onBeforeInstall);
-      window.removeEventListener("appinstalled", onInstalled);
+      window.removeEventListener("tbvjmt-install-ready", syncPrompt);
+      window.removeEventListener("tbvjmt-installed", onInstalled);
     };
   }, []);
-
   async function installApp() {
-    if (installPrompt) {
-      await installPrompt.prompt();
-      const choice = await installPrompt.userChoice;
-      if (choice?.outcome === "accepted") setInstalled(true);
+    const promptEvent = deferredPwaInstallPrompt || installPrompt;
+    if (promptEvent) {
+      await promptEvent.prompt();
+      const choice = await promptEvent.userChoice;
+      deferredPwaInstallPrompt = null;
       setInstallPrompt(null);
+      if (choice?.outcome === "accepted") setInstalled(true);
       return;
     }
-    if (isIos) {
-      window.alert("Pour installer TBVJMT GESTION sur iPhone ou iPad : ouvrez le menu Partager de Safari, puis choisissez « Sur l’écran d’accueil ».");
-    }
+    if (isIos) window.alert("Pour installer TBVJMT GESTION sur iPhone ou iPad : ouvrez le menu Partager de Safari, puis choisissez « Sur l’écran d’accueil ».");
+    else if (isAndroid) window.alert("Dans Chrome, ouvrez le menu ⋮ en haut à droite, puis choisissez « Installer l'application » ou « Ajouter à l'écran d'accueil ». Si cette option n'apparaît pas, vérifiez que Chrome est à jour.");
+    else window.alert("Dans Chrome, ouvrez le menu ⋮ puis choisissez « Installer TBVJMT GESTION » ou « Installer cette page en tant qu'application ».");
   }
-
-  if (installed || (!installPrompt && !isIos)) return null;
-  return <button type="button" className="btn outline pwa-install-btn" onClick={installApp}><Download size={15}/> Installer</button>;
+  if (installed) return null;
+  return <button type="button" className="btn outline pwa-install-btn" onClick={installApp}><Download size={15}/> Installer l'application</button>;
 }
 
 function AuthScreen() {
@@ -170,7 +193,7 @@ function AuthScreen() {
 
   return <main className="auth-shell">
     <section className="auth-art">
-      <div className="brand-mark"><span className="brand-icon"><Utensils size={22}/></span><span>TBVJMT <b>GESTION</b></span></div>
+      <div className="brand-mark"><span className="brand-icon"><BottleLogo size={22}/></span><span>TBVJMT <b>GESTION</b></span></div>
       <div className="auth-copy">
         <span className="eyebrow">LA GESTION, ENFIN SIMPLIFIÉE</span>
         <h1>Votre maquis.<br/><em>Votre gestion.</em><br/>En toute simplicité.</h1>
@@ -180,7 +203,7 @@ function AuthScreen() {
       <div className="art-footer">TBVJMT GESTION <span>•</span> Côte d'Ivoire</div>
     </section>
     <section className="auth-panel">
-      <div className="mobile-brand-row"><div className="mobile-brand"><span className="brand-icon"><Utensils size={20}/></span> TBVJMT <b>GESTION</b></div><PwaInstallButton/></div>
+      <div className="mobile-brand-row"><div className="mobile-brand"><span className="brand-icon"><BottleLogo size={20}/></span> TBVJMT <b>GESTION</b></div><PwaInstallButton/></div>
       <div className="auth-card">
         <span className="eyebrow">{mode === "login" ? "BON RETOUR" : "BIENVENUE"}</span>
         <h2>{mode === "login" ? "Connectez-vous" : "Créez votre espace"}</h2>
@@ -704,7 +727,7 @@ export default function App() {
 
   return <div className="app-shell">
     <aside className={`sidebar ${sidebarOpen?"open":""}`}>
-      <div className="side-brand"><span className="brand-icon"><Utensils size={19}/></span><span>TBVJMT <b>GESTION</b></span><button className="mobile-close" onClick={()=>setSidebarOpen(false)}><X/></button></div>
+      <div className="side-brand"><span className="brand-icon"><BottleLogo size={19}/></span><span>TBVJMT <b>GESTION</b></span><button className="mobile-close" onClick={()=>setSidebarOpen(false)}><X/></button></div>
       <div className="business-switch"><div className="business-avatar">{maquis.business_name?.slice(0,1)?.toUpperCase()||"M"}</div><div><b>{maquis.business_name}</b><small>{staff?`Employé • ${staff.role}`:"Espace propriétaire"}</small></div><ChevronDown size={15}/></div>
       <div className="nav-caption">MENU PRINCIPAL</div>
       <nav className="main-nav">{allowedNav.map(n=><button key={n.id} className={page===n.id?"active":""} onClick={()=>{setPage(n.id);setSidebarOpen(false);setSearch("");}}><n.icon size={18}/><span>{n.label}</span>{n.id==="products"&&<small>{products.length}</small>}</button>)}</nav>
@@ -801,7 +824,7 @@ function SuperAdminPanel({maquisList,onUpdate,onSignOut}) {
   }
   return <div className="admin-shell">
     <header className="admin-topbar">
-      <div className="brand-mark"><span className="brand-icon"><Utensils size={20}/></span><span>TBVJMT <b>GESTION</b></span></div>
+      <div className="brand-mark"><span className="brand-icon"><BottleLogo size={20}/></span><span>TBVJMT <b>GESTION</b></span></div>
       <div className="admin-user"><span className="admin-chip">SUPER ADMIN</span><button className="btn outline" onClick={onSignOut}><LogOut size={16}/> Déconnexion</button></div>
     </header>
     <main className="admin-content">
