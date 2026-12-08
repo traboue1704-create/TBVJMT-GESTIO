@@ -20,7 +20,7 @@ export default function BeverageManagement({ maquis, products, staff, onRefresh,
   const [supplierForm, setSupplierForm] = useState({id:"",name:"",phone:"",address:"",notes:""});
   const [packagingForm, setPackagingForm] = useState({product_id:"",name:"",units_per_package:"12"});
   const [beverageForm, setBeverageForm] = useState({product_id:"",unit:"bouteille",container_type:"returnable"});
-  const [deliveryForm, setDeliveryForm] = useState({supplier_id:"",product_id:"",packaging_id:"",delivery_date:new Date().toISOString().slice(0,10),reference:"",package_quantity:"1",purchase_total:"",deposit_paid:"0",empty_bottles_returned:"0",notes:""});
+  const [deliveryForm, setDeliveryForm] = useState({supplier_id:"",product_id:"",packaging_id:"",delivery_date:new Date().toISOString().slice(0,10),reference:"",package_quantity:"1",purchase_total:"",deposit_paid:"0",deposit_recovered:"0",empty_bottles_returned:"0",notes:""});
   const [returnForm, setReturnForm] = useState({supplier_id:"",product_id:"",empty_quantity:"",full_units_received:"0",return_mode:"exchange",deposit_recovered:"0",notes:""});
   const [promotionForm, setPromotionForm] = useState({id:"",product_id:"",quantity_required:"3",promotional_price:"1000",starts_at:"",ends_at:"",active:true});
 
@@ -172,19 +172,20 @@ export default function BeverageManagement({ maquis, products, staff, onRefresh,
     const packages = Number(deliveryForm.package_quantity);
     const goods = Number(deliveryForm.purchase_total);
     const deposit = Number(deliveryForm.deposit_paid || 0);
+    const recovered = Number(deliveryForm.deposit_recovered || 0);
     const empties = Number(deliveryForm.empty_bottles_returned || 0);
     if (!deliveryForm.supplier_id || !deliveryForm.product_id || !deliveryForm.packaging_id) return onNotify("Choisissez un fournisseur, une boisson et un conditionnement.");
-    if (!Number.isInteger(packages) || packages <= 0 || !Number.isInteger(goods) || goods < 0 || !Number.isInteger(deposit) || deposit < 0 || !Number.isInteger(empties) || empties < 0) return onNotify("Vérifiez les quantités et les montants. Les montants doivent être des nombres entiers en FCFA.");
+    if (!Number.isInteger(packages) || packages <= 0 || !Number.isInteger(goods) || goods < 0 || !Number.isInteger(deposit) || deposit < 0 || !Number.isInteger(recovered) || recovered < 0 || !Number.isInteger(empties) || empties < 0) return onNotify("Vérifiez les quantités et les montants. Les montants doivent être des nombres entiers en FCFA.");
     if (empties > deliveryBalance) return onNotify("Vous ne possédez pas autant de bouteilles vides.");
     await runSave(async () => {
       const {error} = await supabase.rpc("save_beverage_delivery",{
         p_maquis_id:maquis.id,p_supplier_id:deliveryForm.supplier_id,p_delivery_date:deliveryForm.delivery_date || null,
         p_reference:deliveryForm.reference.trim()||null,p_notes:deliveryForm.notes.trim()||null,
         p_product_id:deliveryForm.product_id,p_packaging_id:deliveryForm.packaging_id,
-        p_package_quantity:packages,p_purchase_total:goods,p_deposit_paid:deposit,p_empty_bottles_returned:empties
+        p_package_quantity:packages,p_purchase_total:goods,p_deposit_paid:deposit,p_empty_bottles_returned:empties,p_deposit_recovered:recovered
       });
       if (error) throw error;
-      setDeliveryForm(f=>({...f,package_quantity:"1",purchase_total:"",deposit_paid:"0",empty_bottles_returned:"0",reference:"",notes:""}));
+      setDeliveryForm(f=>({...f,package_quantity:"1",purchase_total:"",deposit_paid:"0",deposit_recovered:"0",empty_bottles_returned:"0",reference:"",notes:""}));
     }, "Approvisionnement enregistré. Le stock et l'historique ont été actualisés.");
   }
 
@@ -263,7 +264,7 @@ export default function BeverageManagement({ maquis, products, staff, onRefresh,
         {!beverageProducts.length ? <p className="muted">Configurez d'abord vos produits dans « Produits et conditionnements ».</p> : <div className="simple-list">{beverageProducts.map(p=>{const b=balances.find(x=>x.product_id===p.id);return <div className="simple-row" key={p.id}><div className="recent-info"><b>{p.name}</b><small>{p.container_type==="returnable"?"Bouteilles consignées":p.container_type==="disposable"?"Contenant jetable":"Sans suivi de contenant"}</small></div><div className="recent-right"><b>{p.container_type==="returnable"?Number(b?.empty_quantity||0)+" "+p.unit+" vide(s)":"—"}</b></div></div>})}</div>}
       </section>
       <section className="section-card"><div className="section-head"><div><h2>Derniers approvisionnements</h2><p>Les 10 dernières livraisons enregistrées.</p></div><button className="btn outline" onClick={()=>setTab("purchases")}>Voir l'historique</button></div>
-        {!deliveries.length?<p className="muted">Aucun approvisionnement enregistré.</p>:<div className="simple-list">{deliveries.slice(0,10).map(d=>{const s=suppliers.find(x=>x.id===d.supplier_id);const item=deliveryItems.find(x=>x.delivery_id===d.id);return <div className="simple-row" key={d.id}><div className="recent-info"><b>{s?.name||"Fournisseur"} · {item?.product_name||"Boisson"}</b><small>{dateLabel(d.delivery_date)} · {item?.package_quantity||"—"} {item?.packaging_name||"conditionnement"}</small></div><div className="recent-right"><b>{money(d.goods_total)}</b><small>Consigne : {money(d.deposit_paid)}</small></div></div>})}</div>}
+        {!deliveries.length?<p className="muted">Aucun approvisionnement enregistré.</p>:<div className="simple-list">{deliveries.slice(0,10).map(d=>{const s=suppliers.find(x=>x.id===d.supplier_id);const item=deliveryItems.find(x=>x.delivery_id===d.id);return <div className="simple-row" key={d.id}><div className="recent-info"><b>{s?.name||"Fournisseur"} · {item?.product_name||"Boisson"}</b><small>{dateLabel(d.delivery_date)} · {item?.package_quantity||"—"} {item?.packaging_name||"conditionnement"}</small></div><div className="recent-right"><b>{money(d.goods_total)}</b><small>Consigne payée : {money(d.deposit_paid)} · récupérée : {money(d.deposit_recovered)}</small></div></div>})}</div>}
       </section>
     </>}
 
@@ -318,6 +319,7 @@ export default function BeverageManagement({ maquis, products, staff, onRefresh,
           <div className="alert success">Quantité ajoutée au stock : <b>{Number.isFinite(deliveryBaseQuantity)?deliveryBaseQuantity:0} {deliveryProduct?.unit||"unités"}</b></div>
           <label className="field"><span>Montant des boissons (FCFA)</span><input type="number" min="0" step="1" value={deliveryForm.purchase_total} onChange={e=>setDeliveryForm(f=>({...f,purchase_total:e.target.value}))} required/></label>
           <label className="field"><span>Consigne payée (FCFA)</span><input type="number" min="0" step="1" value={deliveryForm.deposit_paid} onChange={e=>setDeliveryForm(f=>({...f,deposit_paid:e.target.value}))}/><small className="form-hint">Séparée du prix des boissons. Saisissez 0 si aucune consigne n'a été payée.</small></label>
+          <label className="field"><span>Consigne récupérée ou créditée (FCFA)</span><input type="number" min="0" step="1" value={deliveryForm.deposit_recovered} onChange={e=>setDeliveryForm(f=>({...f,deposit_recovered:e.target.value}))}/><small className="form-hint">Montant d'une ancienne consigne récupéré par échange ou déduit lors de cette livraison. Saisissez 0 si rien n'a été récupéré.</small></label>
           {deliveryProduct?.container_type==="returnable"&&<label className="field"><span>Bouteilles vides remises au fournisseur</span><input type="number" min="0" max={deliveryBalance} step="1" value={deliveryForm.empty_bottles_returned} onChange={e=>setDeliveryForm(f=>({...f,empty_bottles_returned:e.target.value}))}/><small className="form-hint">Disponibles : {deliveryBalance} bouteille(s) vide(s).</small></label>}
           <label className="field"><span>Date de livraison</span><input type="date" value={deliveryForm.delivery_date} onChange={e=>setDeliveryForm(f=>({...f,delivery_date:e.target.value}))}/></label>
           <label className="field"><span>Référence / numéro de reçu (facultatif)</span><input value={deliveryForm.reference} onChange={e=>setDeliveryForm(f=>({...f,reference:e.target.value}))}/></label>
@@ -326,7 +328,7 @@ export default function BeverageManagement({ maquis, products, staff, onRefresh,
         </form>
       </section>
       <section className="section-card"><div className="section-head"><div><h2>Historique des approvisionnements</h2><p>Les livraisons, les quantités et les consignes payées.</p></div></div>
-        {!deliveries.length?<p className="muted">Aucun approvisionnement enregistré.</p>:<div className="simple-list">{deliveries.map(d=>{const supplier=suppliers.find(s=>s.id===d.supplier_id);const items=deliveryItems.filter(i=>i.delivery_id===d.id);return <div className="simple-row" key={d.id}><div className="recent-info"><b>{supplier?.name||"Fournisseur"} · {items.map(i=>i.product_name+" ("+i.package_quantity+" "+i.packaging_name+")").join(", ")}</b><small>{dateLabel(d.delivery_date)}{d.reference?" · "+d.reference:""}</small></div><div className="recent-right"><b>{money(d.goods_total)}</b><small>Consigne : {money(d.deposit_paid)}</small></div></div>})}</div>}
+        {!deliveries.length?<p className="muted">Aucun approvisionnement enregistré.</p>:<div className="simple-list">{deliveries.map(d=>{const supplier=suppliers.find(s=>s.id===d.supplier_id);const items=deliveryItems.filter(i=>i.delivery_id===d.id);return <div className="simple-row" key={d.id}><div className="recent-info"><b>{supplier?.name||"Fournisseur"} · {items.map(i=>i.product_name+" ("+i.package_quantity+" "+i.packaging_name+")").join(", ")}</b><small>{dateLabel(d.delivery_date)}{d.reference?" · "+d.reference:""}</small></div><div className="recent-right"><b>{money(d.goods_total)}</b><small>Consigne payée : {money(d.deposit_paid)} · récupérée : {money(d.deposit_recovered)}</small></div></div>})}</div>}
       </section>
     </div>}
 
