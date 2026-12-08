@@ -11,6 +11,17 @@ import { supabase } from "./lib/supabase";
 const money = (v) => new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 }).format(Number(v || 0)) + " F";
 const isFractionalUnit = (unit) => ["kg","g","gramme","grammes","l","litre","litres","ml","cl","m","metre","mètre"].includes(String(unit||"").trim().toLowerCase());
 const dateLabel = (v) => new Intl.DateTimeFormat("fr-FR", { day:"2-digit", month:"short", year:"numeric" }).format(new Date(v));
+async function fetchAllPages(queryFactory, pageSize=1000) {
+  const rows=[];
+  for(let from=0;;from+=pageSize) {
+    const {data,error}=await queryFactory().range(from,from+pageSize-1);
+    if(error) throw error;
+    const page=data||[];
+    rows.push(...page);
+    if(page.length<pageSize) return rows;
+  }
+}
+
 const nav = [
   { id:"overview", label:"Vue d'ensemble", icon:LayoutDashboard },
   { id:"products", label:"Produits", icon:Package },
@@ -264,14 +275,13 @@ export default function App() {
     const startDate=start.toISOString().slice(0,10);
     const endDate=now.toISOString().slice(0,10);
     try {
-      const [ordersResult,paymentsResult,expensesResult,itemsResult]=await Promise.all([
-        supabase.from("orders").select("id,order_number,total,status,created_at").eq("maquis_id",maquis.id).gte("created_at",startIso).lt("created_at",endIso).order("created_at",{ascending:true}).limit(2000),
-        supabase.from("payments").select("id,amount,payment_method,paid_at").eq("maquis_id",maquis.id).gte("paid_at",startIso).lt("paid_at",endIso).order("paid_at",{ascending:true}).limit(2000),
-        supabase.from("expenses").select("id,title,category,amount,expense_date").eq("maquis_id",maquis.id).gte("expense_date",startDate).lte("expense_date",endDate).order("expense_date",{ascending:true}).limit(2000),
-        supabase.from("order_items").select("order_id,product_name,quantity,line_total,created_at").eq("maquis_id",maquis.id).gte("created_at",startIso).lt("created_at",endIso).limit(5000)
+      const [orders,payments,expenses,items]=await Promise.all([
+        fetchAllPages(()=>supabase.from("orders").select("id,order_number,total,status,created_at").eq("maquis_id",maquis.id).gte("created_at",startIso).lt("created_at",endIso).order("created_at",{ascending:true}).order("id",{ascending:true})),
+        fetchAllPages(()=>supabase.from("payments").select("id,amount,payment_method,paid_at").eq("maquis_id",maquis.id).gte("paid_at",startIso).lt("paid_at",endIso).order("paid_at",{ascending:true}).order("id",{ascending:true})),
+        fetchAllPages(()=>supabase.from("expenses").select("id,title,category,amount,expense_date").eq("maquis_id",maquis.id).gte("expense_date",startDate).lte("expense_date",endDate).order("expense_date",{ascending:true}).order("id",{ascending:true})),
+        fetchAllPages(()=>supabase.from("order_items").select("id,order_id,product_name,quantity,line_total,created_at").eq("maquis_id",maquis.id).gte("created_at",startIso).lt("created_at",endIso).order("created_at",{ascending:true}).order("id",{ascending:true}))
       ]);
-      for(const result of [ordersResult,paymentsResult,expensesResult,itemsResult]) if(result.error) throw result.error;
-      setReportData({orders:ordersResult.data||[],payments:paymentsResult.data||[],expenses:expensesResult.data||[],items:itemsResult.data||[]});
+      setReportData({orders,payments,expenses,items});
     } catch(error) { notify(error.message||"Impossible de charger les rapports."); }
     finally { setReportLoading(false); }
   }
