@@ -50,7 +50,7 @@ create or replace function public.validate_product_quantities()
 returns trigger
 language plpgsql
 set search_path = ''
-as $$
+as $fn$
 declare
   v_unit text := lower(btrim(new.unit));
 begin
@@ -67,7 +67,7 @@ begin
   end if;
   return new;
 end;
-$$;
+$fn$;
 
 drop trigger if exists products_validate_quantities on public.products;
 create trigger products_validate_quantities
@@ -80,7 +80,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path = ''
-as $$
+as $fn$
 declare
   v_user_id uuid := auth.uid();
   v_total numeric;
@@ -124,7 +124,7 @@ begin
 
   return new;
 end;
-$;
+$fn$;
 
 revoke all on function public.enforce_payment_limit() from public, anon, authenticated;
 
