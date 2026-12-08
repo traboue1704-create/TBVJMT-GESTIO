@@ -2,7 +2,7 @@
 -- Les quantités fractionnaires sont réservées aux unités de mesure reconnues.
 -- Les montants FCFA sont enregistrés en nombres entiers.
 
-do $
+do $body$
 begin
   if not exists (select 1 from pg_constraint where conname='products_stock_quantity_nonnegative') then
     alter table public.products add constraint products_stock_quantity_nonnegative check (stock_quantity >= 0);
