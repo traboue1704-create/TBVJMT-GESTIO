@@ -130,3 +130,17 @@
 @media(max-width:480px){.pwa-prompt-card{padding:27px 20px 18px;border-radius:17px}.pwa-prompt-card h2{font-size:21px}.pwa-prompt-card p{font-size:13px}}
 
 /* Styles du prompt PWA — version 2 */
+
+
+/* Settings page */
+.settings-layout{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+.settings-section{min-width:0}
+.settings-form{display:grid;gap:14px;max-width:620px}
+.settings-actions{display:flex;justify-content:flex-end;padding-top:4px}
+.settings-info-list{display:grid;gap:0}
+.settings-info-list>div{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:13px 0;border-top:1px solid #f0f0eb;font-size:11px}
+.settings-info-list>div:first-child{border-top:0}
+.settings-info-list span{color:#85877e}
+.settings-info-list b{text-align:right;color:#35372f;overflow-wrap:anywhere}
+.settings-active{background:#2a3027;color:#f4a16b}
+@media(max-width:800px){.settings-layout{grid-template-columns:1fr}.settings-info-list>div{align-items:flex-start;flex-direction:column;gap:5px}.settings-info-list b{text-align:left}.settings-actions .btn{width:100%}}

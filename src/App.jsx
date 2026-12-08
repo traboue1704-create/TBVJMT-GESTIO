@@ -358,6 +358,10 @@ export default function App() {
   const [tableForm, setTableForm] = useState({table_name:"",capacity:"4"});
   const [editingTable, setEditingTable] = useState(null);
   const [paymentForm, setPaymentForm] = useState({order_id:"",amount:"",payment_method:"cash",reference:""});
+  const [settingsForm, setSettingsForm] = useState({business_name:"",owner_name:"",phone:"",address:""});
+  const [passwordForm, setPasswordForm] = useState({password:"",confirmation:""});
+  const [settingsSaving, setSettingsSaving] = useState(false);
+  const [passwordSaving, setPasswordSaving] = useState(false);
 
   useEffect(() => {
     if (!supabase) { setAuthLoading(false); return; }
@@ -369,6 +373,10 @@ export default function App() {
   useEffect(() => { if (session?.user) loadWorkspace(); else {setMaquis(null);setStaff(null);setStaffMembers([]);setStaffInvitations([]);} }, [session?.user?.id, session?.user?.email_confirmed_at]);
   useEffect(() => { if (page==="reports" && maquis?.id) loadReports(reportPeriod); }, [page, reportPeriod, maquis?.id]);
   useEffect(() => { setModalError(""); }, [modal]);
+  useEffect(() => {
+    if (!maquis) return;
+    setSettingsForm({business_name:maquis.business_name||"",owner_name:maquis.owner_name||"",phone:maquis.phone||"",address:maquis.address||""});
+  }, [maquis?.id,maquis?.business_name,maquis?.owner_name,maquis?.phone,maquis?.address]);
 
   async function loadWorkspace() {
     setLoading(true);
@@ -590,6 +598,33 @@ export default function App() {
     if (modal) setModalError(message);
     else notify(message);
   }
+  async function saveSettings(e) {
+    e.preventDefault();
+    if (!maquis?.id || staff) return;
+    const values={business_name:settingsForm.business_name.trim(),owner_name:settingsForm.owner_name.trim(),phone:settingsForm.phone.trim()||null,address:settingsForm.address.trim()||null};
+    if (!values.business_name || !values.owner_name) return notify("Le nom du maquis et le nom du propriétaire sont obligatoires.");
+    setSettingsSaving(true);
+    try {
+      const {error}=await supabase.from("maquis").update(values).eq("id",maquis.id);
+      if(error) throw error;
+      setMaquis(current=>({...current,...values}));
+      notify("Les informations du maquis ont été mises à jour.");
+    } catch(error) { notifyError(error,"Impossible d’enregistrer les paramètres du maquis."); }
+    finally { setSettingsSaving(false); }
+  }
+  async function changePassword(e) {
+    e.preventDefault();
+    if(passwordForm.password.length<8) return notify("Le nouveau mot de passe doit contenir au moins 8 caractères.");
+    if(passwordForm.password!==passwordForm.confirmation) return notify("Les deux mots de passe ne correspondent pas.");
+    setPasswordSaving(true);
+    try {
+      const {error}=await supabase.auth.updateUser({password:passwordForm.password});
+      if(error) throw error;
+      setPasswordForm({password:"",confirmation:""});
+      notify("Votre mot de passe a été modifié.");
+    } catch(error) { notifyError(error,"Impossible de modifier le mot de passe. Reconnectez-vous puis réessayez."); }
+    finally { setPasswordSaving(false); }
+  }
   async function signOut() { await supabase.auth.signOut(); setPage("overview"); setIsSuperAdmin(false); setAdminMaquis([]); }
 
   async function updateAdminMaquis(maquisId, status, paidUntil, manualSuspended) {
@@ -804,7 +839,7 @@ export default function App() {
   if (isSuperAdmin) return <SuperAdminPanel maquisList={adminMaquis} onUpdate={updateAdminMaquis} onSignOut={signOut} />;
   if (!maquis) return <div className="splash"><div className="loader"/><b>Préparation de votre espace</b><span>{loading?"Chargement des données…":"Vérification du compte…"}</span><button className="btn outline" onClick={signOut}>Se déconnecter</button></div>;
 
-  const title = nav.find(n=>n.id===page)?.label || "Vue d'ensemble";
+  const title = page==="settings" ? "Paramètres" : (nav.find(n=>n.id===page)?.label || "Vue d'ensemble");
   const subscriptionExpired = maquis.manual_suspended || (maquis.subscription_status==="trial" && new Date(maquis.trial_ends_at)<new Date()) || (maquis.subscription_status==="active" && maquis.paid_until && new Date(maquis.paid_until)<new Date());
 
   return <div className="app-shell">
@@ -814,7 +849,7 @@ export default function App() {
       <div className="business-switch"><div className="business-avatar">{maquis.business_name?.slice(0,1)?.toUpperCase()||"M"}</div><div><b>{maquis.business_name}</b><small>{staff?`Employé • ${staff.role}`:"Espace propriétaire"}</small></div><ChevronDown size={15}/></div>
       <div className="nav-caption">MENU PRINCIPAL</div>
       <nav className="main-nav">{allowedNav.map(n=><button key={n.id} className={page===n.id?"active":""} onClick={()=>{setPage(n.id);setSidebarOpen(false);setSearch("");}}><n.icon size={18}/><span>{n.label}</span>{n.id==="products"&&<small>{products.length}</small>}</button>)}</nav>
-      <div className="sidebar-bottom"><div className="help-card"><div className="help-icon"><Coffee size={18}/></div><b>Un outil pour votre maquis</b><p>Gardez un œil sur votre activité, chaque jour.</p></div><button className="nav-link" onClick={()=>notify("Les paramètres seront disponibles dans une prochaine version.")}><Settings size={17}/> Paramètres</button><button className="profile-row" onClick={signOut}><div className="profile-avatar">{session.user.email?.slice(0,1).toUpperCase()}</div><div><b>{staff?.full_name||maquis.owner_name||"Mon compte"}</b><small>{session.user.email}</small></div><LogOut size={17}/></button></div>
+      <div className="sidebar-bottom"><div className="help-card"><div className="help-icon"><Coffee size={18}/></div><b>Un outil pour votre maquis</b><p>Gardez un œil sur votre activité, chaque jour.</p></div>{!staff&&<button className={`nav-link ${page==="settings"?"settings-active":""}`} onClick={()=>{setPage("settings");setSidebarOpen(false);setSearch("");}}><Settings size={17}/> Paramètres</button>}<button className="profile-row" onClick={signOut}><div className="profile-avatar">{session.user.email?.slice(0,1).toUpperCase()}</div><div><b>{staff?.full_name||maquis.owner_name||"Mon compte"}</b><small>{session.user.email}</small></div><LogOut size={17}/></button></div>
     </aside>
     {sidebarOpen&&<div className="scrim" onClick={()=>setSidebarOpen(false)}/>}
     <main className="main-area">
@@ -822,6 +857,44 @@ export default function App() {
       {subscriptionExpired&&<div className="alert warning subscription-alert">Votre accès est suspendu ou votre période d'essai est terminée. Contactez l'administrateur de TBVJMT GESTION.</div>}
       <div className="content">
         {page==="overview"&&<Overview maquis={maquis} products={products} orders={orders} expenses={expenses} tables={tables} todayTotal={todayTotal} todayOrders={todayOrders} lowStock={lowStock} setPage={setPage} />}
+        {page==="settings"&&!staff&&<div className="settings-layout">
+          <section className="section-card settings-section">
+            <div className="section-head"><div><h2>Informations du maquis</h2><p>Ces informations identifient votre établissement dans le logiciel.</p></div><span className="soft-badge">Établissement</span></div>
+            <form className="settings-form" onSubmit={saveSettings}>
+              <Field label="Nom du maquis" value={settingsForm.business_name} onChange={v=>setSettingsForm(p=>({...p,business_name:v}))} placeholder="Nom de votre établissement" required/>
+              <Field label="Nom du propriétaire" value={settingsForm.owner_name} onChange={v=>setSettingsForm(p=>({...p,owner_name:v}))} placeholder="Nom du responsable" required/>
+              <Field label="Téléphone" value={settingsForm.phone} onChange={v=>setSettingsForm(p=>({...p,phone:v}))} placeholder="Numéro de téléphone"/>
+              <Field label="Adresse" value={settingsForm.address} onChange={v=>setSettingsForm(p=>({...p,address:v}))} placeholder="Commune, quartier"/>
+              <div className="settings-actions"><button className="btn primary" disabled={settingsSaving}>{settingsSaving?"Enregistrement…":"Enregistrer les informations"}</button></div>
+            </form>
+          </section>
+          <section className="section-card settings-section">
+            <div className="section-head"><div><h2>Sécurité du compte</h2><p>Modifiez le mot de passe utilisé pour vous connecter.</p></div><span className="soft-badge">Compte</span></div>
+            <form className="settings-form" onSubmit={changePassword}>
+              <Field label="Nouveau mot de passe" type="password" value={passwordForm.password} onChange={v=>setPasswordForm(p=>({...p,password:v}))} placeholder="8 caractères minimum" minLength={8} autoComplete="new-password" required/>
+              <Field label="Confirmer le nouveau mot de passe" type="password" value={passwordForm.confirmation} onChange={v=>setPasswordForm(p=>({...p,confirmation:v}))} placeholder="Répétez le mot de passe" minLength={8} autoComplete="new-password" required/>
+              <div className="settings-actions"><button className="btn primary" disabled={passwordSaving}>{passwordSaving?"Modification…":"Modifier le mot de passe"}</button></div>
+            </form>
+          </section>
+          <section className="section-card settings-section">
+            <div className="section-head"><div><h2>Votre compte et votre accès</h2><p>Informations de consultation, sans modification de votre abonnement.</p></div><span className="soft-badge">Informations</span></div>
+            <div className="settings-info-list">
+              <div><span>Adresse e-mail de connexion</span><b>{session.user.email||"Non renseignée"}</b></div>
+              <div><span>Type de compte</span><b>Propriétaire du maquis</b></div>
+              <div><span>Statut de l'accès</span><b>{maquis.manual_suspended?"Suspendu":maquis.subscription_status==="trial"?"Période d'essai":maquis.subscription_status==="active"?"Abonnement actif":maquis.subscription_status||"Non renseigné"}</b></div>
+              {maquis.subscription_status==="trial"&&maquis.trial_ends_at&&<div><span>Fin de la période d'essai</span><b>{dateLabel(maquis.trial_ends_at)}</b></div>}
+              {maquis.subscription_status==="active"&&maquis.paid_until&&<div><span>Accès payé jusqu'au</span><b>{dateLabel(maquis.paid_until)}</b></div>}
+            </div>
+          </section>
+          <section className="section-card settings-section">
+            <div className="section-head"><div><h2>Gestion de l'équipe</h2><p>Les invitations, rôles et accès des employés sont gérés dans la rubrique Équipe.</p></div><Users size={20}/></div>
+            <button type="button" className="btn outline" onClick={()=>setPage("staff")}>Ouvrir la gestion de l'équipe <ArrowUpRight size={16}/></button>
+          </section>
+          <section className="section-card settings-section settings-about">
+            <div className="section-head"><div><h2>À propos de TBVJMT GESTION</h2><p>Application web installable pour la gestion de votre maquis.</p></div><Settings size={20}/></div>
+            <div className="settings-info-list"><div><span>Application</span><b>TBVJMT GESTION</b></div><div><span>Mode d'utilisation</span><b>Application web installable (PWA)</b></div></div>
+          </section>
+        </div>}
         {page==="products"&&<section className="section-card"><div className="section-head"><div><h2>Catalogue des produits</h2><p>Gérez les articles et les prix de vente de votre maquis.</p></div><button className="btn primary" onClick={()=>openProduct()}><Plus size={17}/> Ajouter un produit</button></div><div className="toolbar"><div className="searchbox"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Rechercher un produit…"/></div><span className="result-count">{filteredProducts.length} produit(s)</span></div><ProductTable products={filteredProducts} categories={categories} onEdit={openProduct} onToggleActive={setProductActive}/></section>}
         {page==="categories"&&<section className="section-card"><div className="section-head"><div><h2>Catégories</h2><p>Classez vos produits pour les retrouver facilement.</p></div><button className="btn primary" onClick={()=>setModal("category")}><Plus size={17}/> Ajouter une catégorie</button></div>{categories.length===0?<Empty icon={Tag} title="Aucune catégorie" text="Créez votre première catégorie pour organiser vos produits."/>:<div className="category-grid">{categories.map(c=><div className="category-tile" key={c.id}><div className="category-symbol"><Tag/></div><div><b>{c.name}</b><small>{products.filter(p=>p.category_id===c.id).length} produit(s)</small></div><button className="icon-btn danger" onClick={()=>deleteCategory(c)}><Trash2 size={16}/></button></div>)}</div>}</section>}
         {page==="tables"&&<section className="section-card"><div className="section-head"><div><h2>Tables du maquis</h2><p>Gérez les places, les états et la libération des tables.</p></div><button className="btn primary" onClick={()=>openTable()}><Plus size={17}/> Ajouter une table</button></div>{tables.length===0?<Empty icon={Table2} title="Aucune table" text="Ajoutez les tables de votre salle pour les associer aux commandes."/>:<div className="category-grid">{tables.map(t=><div className="category-tile" key={t.id}><div className="category-symbol"><Table2/></div><div><b>{t.table_name}</b><small>{t.capacity} places · {({available:"Disponible",occupied:"Occupée",reserved:"Réservée",inactive:"Inactive"}[t.status]||t.status)}</small></div><div className="table-actions"><select aria-label={`État de ${t.table_name}`} value={t.status} onChange={e=>updateTableStatus(t,e.target.value)}><option value="available">Disponible</option><option value="occupied">Occupée</option><option value="reserved">Réservée</option><option value="inactive">Inactive</option></select><button type="button" className="icon-btn" aria-label={`Modifier ${t.table_name}`} title="Modifier la table" onClick={()=>openTable(t)}><Edit3 size={16}/></button>{t.status==="occupied"&&<button type="button" className="btn outline" onClick={()=>updateTableStatus(t,"available")}>Libérer la table</button>}</div></div>)}</div>}</section>}
