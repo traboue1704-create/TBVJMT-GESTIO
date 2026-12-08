@@ -98,5 +98,5 @@
 }
 
 .mobile-brand-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
-.pwa-install-btn{white-space:nowrap;gap:7px;padding:9px 12px;font-size:12px}
-@media(max-width:600px){.pwa-install-btn{padding:8px 10px;font-size:11px}.top-actions .pwa-install-btn{display:none}}
+.pwa-install-btn{white-space:nowrap;gap:7px;padding:9px 12px;font-size:12px;min-height:38px}
+@media(max-width:600px){.pwa-install-btn{padding:8px 9px;font-size:10px}.top-actions{gap:7px}}
