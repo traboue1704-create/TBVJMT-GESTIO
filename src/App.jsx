@@ -374,13 +374,19 @@ export default function App() {
   }
 
   const isOwner = !staff;
-  const allowedNav = nav.filter(n => {
-    if (n.id==="staff") return isOwner;
-    if (n.id==="expenses" || n.id==="reports") return isOwner || staff?.role==="manager";
-    if (n.id==="stock" || n.id==="products" || n.id==="categories") return isOwner || ["manager","stock_manager"].includes(staff?.role);
-    if (n.id==="payments") return isOwner || ["manager","cashier"].includes(staff?.role);
-    return true;
-  });
+  const rolePages = {
+    manager: ["overview","products","categories","tables","orders","payments","stock","expenses","reports"],
+    server: ["overview","tables","orders"],
+    cashier: ["overview","orders","payments"],
+    stock_manager: ["overview","products","stock"]
+  };
+  const allowedNav = nav.filter(n => isOwner
+    ? true
+    : (rolePages[staff?.role] || ["overview"]).includes(n.id)
+  );
+  useEffect(() => {
+    if (maquis && !allowedNav.some(item => item.id === page)) setPage("overview");
+  }, [page, maquis?.id, staff?.role]);
   const todayOrders = useMemo(()=>orders.filter(o=>new Date(o.created_at).toDateString()===new Date().toDateString()),[orders]);
   const todayTotal = todayOrders.reduce((s,o)=>s+Number(o.total||0),0);
   const lowStock = products.filter(p=>p.track_stock && Number(p.stock_quantity)<=Number(p.low_stock_threshold));
