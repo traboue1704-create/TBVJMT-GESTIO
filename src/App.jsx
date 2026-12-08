@@ -151,13 +151,19 @@ export default function App() {
       const adminCheck = await supabase.rpc("is_super_admin");
       if (adminCheck.error) throw adminCheck.error;
       if (adminCheck.data === true) {
+        // Afficher immédiatement l'espace admin après validation du rôle.
+        // Le chargement de la liste des maquis ne doit pas bloquer l'accès au panneau.
+        setIsSuperAdmin(true);
         const {data: allMaquis, error: adminListError} = await supabase
           .from("maquis")
           .select("id,business_name,owner_name,phone,address,subscription_status,trial_started_at,trial_ends_at,paid_until,manual_suspended,created_at")
           .order("created_at", {ascending:false});
-        if (adminListError) throw adminListError;
-        setIsSuperAdmin(true);
-        setAdminMaquis(allMaquis || []);
+        if (adminListError) {
+          console.error("Chargement de la liste des maquis impossible :", adminListError);
+          setAdminMaquis([]);
+        } else {
+          setAdminMaquis(allMaquis || []);
+        }
         setMaquis(null);
         setStaff(null);
         return;
