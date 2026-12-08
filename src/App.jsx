@@ -358,6 +358,10 @@ export default function App() {
   const [tableForm, setTableForm] = useState({table_name:"",capacity:"4"});
   const [editingTable, setEditingTable] = useState(null);
   const [paymentForm, setPaymentForm] = useState({order_id:"",amount:"",payment_method:"cash",reference:""});
+  const [settingsForm, setSettingsForm] = useState({business_name:"",owner_name:"",phone:"",address:""});
+  const [passwordForm, setPasswordForm] = useState({password:"",confirmation:""});
+  const [settingsSaving, setSettingsSaving] = useState(false);
+  const [passwordSaving, setPasswordSaving] = useState(false);
 
   useEffect(() => {
     if (!supabase) { setAuthLoading(false); return; }
@@ -369,6 +373,10 @@ export default function App() {
   useEffect(() => { if (session?.user) loadWorkspace(); else {setMaquis(null);setStaff(null);setStaffMembers([]);setStaffInvitations([]);} }, [session?.user?.id, session?.user?.email_confirmed_at]);
   useEffect(() => { if (page==="reports" && maquis?.id) loadReports(reportPeriod); }, [page, reportPeriod, maquis?.id]);
   useEffect(() => { setModalError(""); }, [modal]);
+  useEffect(() => {
+    if (!maquis) return;
+    setSettingsForm({business_name:maquis.business_name||"",owner_name:maquis.owner_name||"",phone:maquis.phone||"",address:maquis.address||""});
+  }, [maquis?.id,maquis?.business_name,maquis?.owner_name,maquis?.phone,maquis?.address]);
 
   async function loadWorkspace() {
     setLoading(true);
