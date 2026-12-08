@@ -304,12 +304,11 @@ export default function App() {
 
   async function updateAdminMaquis(maquisId, status, paidUntil, manualSuspended) {
     try {
-      const {error} = await supabase.rpc("admin_update_maquis_subscription", {
-        p_maquis_id:maquisId,
-        p_subscription_status:status,
-        p_paid_until:paidUntil || null,
-        p_manual_suspended:manualSuspended
-      });
+      const {error} = await supabase.from("maquis").update({
+        subscription_status:status,
+        paid_until:paidUntil || null,
+        manual_suspended:manualSuspended
+      }).eq("id",maquisId);
       if (error) throw error;
       const {data,error:readError} = await supabase
         .from("maquis")
