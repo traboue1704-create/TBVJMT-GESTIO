@@ -89,14 +89,14 @@ export default function BeverageManagement({ maquis, products, staff, onRefresh,
         fetchAllPages(()=>supabase.from("supplier_deposit_movements").select("*").eq("maquis_id",maquis.id).order("created_at",{ascending:false}).order("id",{ascending:false})),
         fetchAllPages(()=>supabase.from("product_promotions").select("*").eq("maquis_id",maquis.id).order("created_at",{ascending:false}).order("id",{ascending:false}))
       ]);
-      setPackagings(pk.data || []);
-      setSuppliers(su.data || []);
-      setDeliveries(de.data || []);
-      setDeliveryItems(di.data || []);
-      setBalances(ba.data || []);
-      setReturns(re.data || []);
-      setDepositMovements(dm.data || []);
-      setPromotions(pr.data || []);
+      setPackagings(pk || []);
+      setSuppliers(su || []);
+      setDeliveries(de || []);
+      setDeliveryItems(di || []);
+      setBalances(ba || []);
+      setReturns(re || []);
+      setDepositMovements(dm || []);
+      setPromotions(pr || []);
     } catch (error) {
       console.error("Chargement de la gestion des boissons impossible :", error);
       onNotify("Impossible de charger les données des boissons. Vérifiez vos droits et votre connexion.");
