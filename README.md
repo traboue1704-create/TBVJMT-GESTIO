@@ -74,3 +74,7 @@ Le fichier `firebase.json` est déjà préparé pour publier le dossier `dist` e
 - Enregistrement et historique des paiements (espèces, Mobile Money, carte, virement, autre).
 
 Les invitations d'employés, l'espace Super Admin, les rapports avancés et les tests complets de bout en bout restent à terminer. L'installation des dépendances et la compilation doivent être exécutées avant publication.
+
+
+## Publication automatique
+Le workflow GitHub Actions `deploy-firebase.yml` compile l'application puis la publie sur Firebase Hosting à chaque mise à jour de `main`.
