@@ -20,6 +20,9 @@ jobs:
       - name: Installer les dépendances
         run: npm install
 
+      - name: Configurer les variables publiques Supabase
+        run: cp .env.example .env
+
       - name: Construire l'application
         run: npm run build
 
