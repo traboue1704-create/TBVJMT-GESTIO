@@ -304,9 +304,10 @@ export default function App() {
 
   async function updateAdminMaquis(maquisId, status, paidUntil, manualSuspended) {
     try {
+      const endDateField = status==="trial" ? "trial_ends_at" : "paid_until";
       const {error} = await supabase.from("maquis").update({
         subscription_status:status,
-        paid_until:paidUntil || null,
+        [endDateField]:paidUntil || null,
         manual_suspended:manualSuspended
       }).eq("id",maquisId);
       if (error) throw error;
@@ -589,7 +590,7 @@ function SuperAdminPanel({maquisList,onUpdate,onSignOut}) {
           <div className="admin-maquis-list">{filtered.map(item=><article className="admin-maquis-row" key={item.id}>
             <div className="admin-maquis-main"><div className="business-avatar">{item.business_name?.slice(0,1)?.toUpperCase()||"M"}</div><div><b>{item.business_name}</b><small>{item.owner_name||"Propriétaire non renseigné"} · Inscrit le {dateLabel(item.created_at)}</small><small>{item.phone||"Téléphone non renseigné"}{item.address?" · "+item.address:""}</small></div></div>
             <div className="admin-maquis-status"><span className={"active-pill "+(statusLabel(item)==="Actif"?"on":statusLabel(item)==="Période d’essai"?"on":"off")}>{statusLabel(item)}</span><small>{item.subscription_status==="trial"?"Fin d’essai : "+dateLabel(item.trial_ends_at):item.paid_until?"Payé jusqu’au : "+dateLabel(item.paid_until):"Aucune échéance de paiement"}</small></div>
-            <div className="admin-maquis-actions"><label className="field"><span>Fin d’abonnement</span><input type="date" defaultValue={dateInput(item.paid_until)} onChange={e=>{item._nextPaidUntil=e.target.value;}}/></label><button className="btn outline" disabled={busyId===item.id} onClick={()=>updateEndDate(item,item._nextPaidUntil ?? dateInput(item.paid_until))}>{busyId===item.id?"Enregistrement…":"Enregistrer la date"}</button><button className={"btn "+(item.manual_suspended||item.subscription_status==="suspended"?"primary":"outline")} disabled={busyId===item.id} onClick={()=>toggle(item)}>{item.manual_suspended||item.subscription_status==="suspended"?"Réactiver l’accès":"Suspendre l’accès"}</button></div>
+            <div className="admin-maquis-actions"><label className="field"><span>{item.subscription_status==="trial"?"Fin de période d’essai":"Fin d’abonnement"}</span><input type="date" defaultValue={dateInput(item.subscription_status==="trial"?item.trial_ends_at:item.paid_until)} onChange={e=>{item._nextPaidUntil=e.target.value;}}/></label><button className="btn outline" disabled={busyId===item.id} onClick={()=>updateEndDate(item,item._nextPaidUntil ?? dateInput(item.paid_until))}>{busyId===item.id?"Enregistrement…":"Enregistrer la date"}</button><button className={"btn "+(item.manual_suspended||item.subscription_status==="suspended"?"primary":"outline")} disabled={busyId===item.id} onClick={()=>toggle(item)}>{item.manual_suspended||item.subscription_status==="suspended"?"Réactiver l’accès":"Suspendre l’accès"}</button></div>
           </article>)}</div>}
       </section>
       <footer className="footer"><span>© {new Date().getFullYear()} TBVJMT GESTION</span><span>Administration sécurisée</span></footer>
