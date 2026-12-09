@@ -48,6 +48,20 @@ const money = (v) => new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 }
 const isFractionalUnit = (unit) => ["kg","g","gramme","grammes","l","litre","litres","ml","cl","m","metre","mètre"].includes(String(unit||"").trim().toLowerCase());
 const dateLabel = (v) => new Intl.DateTimeFormat("fr-FR", { day:"2-digit", month:"short", year:"numeric" }).format(new Date(v));
 
+function getSubscriptionReminder(maquis, now=Date.now()) {
+  if (!maquis || maquis.manual_suspended) return null;
+  const isTrial = maquis.subscription_status === "trial";
+  const isPaid = maquis.subscription_status === "active";
+  if (!isTrial && !isPaid) return null;
+  const endValue = isTrial ? maquis.trial_ends_at : maquis.paid_until;
+  if (!endValue) return null;
+  const endTime = new Date(endValue).getTime();
+  if (!Number.isFinite(endTime)) return null;
+  const remainingDays = Math.ceil((endTime - now) / 86400000);
+  if (remainingDays < 0 || remainingDays > 7) return null;
+  return { remainingDays, endValue, isTrial };
+}
+
 function friendlyErrorMessage(error, fallback="Une erreur est survenue. Réessayez.") {
   const raw = String(error?.message || error || "").toLowerCase();
   const code = String(error?.code || "");
@@ -841,6 +855,7 @@ export default function App() {
 
   const title = page==="settings" ? "Paramètres" : (nav.find(n=>n.id===page)?.label || "Vue d'ensemble");
   const subscriptionExpired = maquis.manual_suspended || (maquis.subscription_status==="trial" && new Date(maquis.trial_ends_at)<new Date()) || (maquis.subscription_status==="active" && maquis.paid_until && new Date(maquis.paid_until)<new Date());
+  const subscriptionReminder = getSubscriptionReminder(maquis);
 
   return <div className="app-shell">
     <PwaInstallPrompt/>
@@ -855,6 +870,9 @@ export default function App() {
     <main className="main-area">
       <header className="topbar"><div className="top-left"><button className="menu-btn" onClick={()=>setSidebarOpen(true)}><Menu/></button><div><div className="breadcrumb">TBVJMT GESTION <span>/</span> {title}</div><h1>{title}</h1></div></div><div className="top-actions"><div className="today-pill"><Clock3 size={15}/>{new Intl.DateTimeFormat("fr-FR",{weekday:"short",day:"numeric",month:"short"}).format(new Date())}</div><button className="icon-btn" onClick={()=>notify(lowStock.length?`${lowStock.length} produit(s) en stock bas.`:"Aucune alerte de stock.")}><Bell size={18}/>{lowStock.length>0&&<i/>}</button><div className="top-avatar">{(maquis.owner_name||maquis.business_name||"M").slice(0,1).toUpperCase()}</div></div></header>
       {subscriptionExpired&&<div className="alert warning subscription-alert">Votre accès est suspendu ou votre période d'essai est terminée. Contactez l'administrateur de TBVJMT GESTION.</div>}
+      {subscriptionReminder&&<div className="alert warning subscription-alert subscription-reminder" role="status">
+        <b>Attention : échéance proche.</b> {subscriptionReminder.isTrial?"Votre période d'essai":"Votre abonnement"} {subscriptionReminder.remainingDays===0?"se termine aujourd'hui":"se termine dans "+subscriptionReminder.remainingDays+" jour(s)"} (le {dateLabel(subscriptionReminder.endValue)}). Prévenez le propriétaire pour organiser le renouvellement et éviter l'interruption de l'accès.
+      </div>}
       <div className="content">
         {page==="overview"&&<Overview maquis={maquis} products={products} orders={orders} expenses={expenses} tables={tables} todayTotal={todayTotal} todayOrders={todayOrders} lowStock={lowStock} setPage={setPage} />}
         {page==="settings"&&!staff&&<div className="settings-layout">
