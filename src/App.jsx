@@ -662,7 +662,7 @@ export default function App() {
     : (rolePages[staff?.role] || ["overview"]).includes(n.id)
   );
   useEffect(() => {
-    if (maquis && !allowedNav.some(item => item.id === page)) setPage("overview");
+    if (maquis && !(page === "settings" && isOwner) && !allowedNav.some(item => item.id === page)) setPage("overview");
   }, [page, maquis?.id, staff?.role]);
   const todayOrders = useMemo(()=>orders.filter(o=>new Date(o.created_at).toDateString()===new Date().toDateString()),[orders]);
   const todayTotal = todayOrders.reduce((s,o)=>s+Number(o.total||0),0);
