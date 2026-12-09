@@ -56,7 +56,7 @@ function getSubscriptionReminder(maquis, now=Date.now()) {
   const endValue = isTrial ? maquis.trial_ends_at : maquis.paid_until;
   if (!endValue) return null;
   const endTime = new Date(endValue).getTime();
-  if (!Number.isFinite(endTime)) return null;
+  if (!Number.isFinite(endTime) || endTime <= now) return null;
   const remainingDays = Math.ceil((endTime - now) / 86400000);
   if (remainingDays < 0 || remainingDays > 7) return null;
   return { remainingDays, endValue, isTrial };
