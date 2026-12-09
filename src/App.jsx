@@ -1060,7 +1060,7 @@ function SuperAdminPanel({maquisList,platformSettings,onUpdate,onSaveSettings,on
       <section className="section-card admin-list-card admin-platform-settings">
         <div className="section-head"><div><h2>Paramètres de la plateforme</h2><p>Réglez ici les règles générales. Cette rubrique pourra accueillir d'autres réglages à l'avenir.</p></div><span className="soft-badge">Réglages généraux</span></div>
         <form className="settings-form" onSubmit={saveSettings}>
-          <Field label="Prévenir avant la fin de l'abonnement (jours)" type="number" min="1" max="365" value={warningDays} onChange={setWarningDays} required hint="Le propriétaire et les employés verront un avertissement pendant cette période. Valeur actuelle : "+platformSettings.subscription_warning_days+" jour(s)."/>
+          <Field label="Prévenir avant la fin de l'abonnement (jours)" type="number" min="1" max="365" value={warningDays} onChange={setWarningDays} required hint={"Le propriétaire et les employés verront un avertissement pendant cette période. Valeur actuelle : "+platformSettings.subscription_warning_days+" jour(s)."}/>
           <div className="settings-actions"><button className="btn primary" disabled={savingSettings}>{savingSettings?"Enregistrement…":"Enregistrer les paramètres"}</button></div>
         </form>
       </section>
