@@ -48,8 +48,8 @@ const money = (v) => new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 }
 const isFractionalUnit = (unit) => ["kg","g","gramme","grammes","l","litre","litres","ml","cl","m","metre","mètre"].includes(String(unit||"").trim().toLowerCase());
 const dateLabel = (v) => new Intl.DateTimeFormat("fr-FR", { day:"2-digit", month:"short", year:"numeric" }).format(new Date(v));
 
-function getSubscriptionReminder(maquis, now=Date.now()) {
-  if (!maquis || maquis.manual_suspended) return null;
+function getSubscriptionReminder(maquis, warningDays=7, now=Date.now()) {
+  if (!maquis || maquis.manual_suspended || warningDays < 1) return null;
   const isTrial = maquis.subscription_status === "trial";
   const isPaid = maquis.subscription_status === "active";
   if (!isTrial && !isPaid) return null;
@@ -58,7 +58,7 @@ function getSubscriptionReminder(maquis, now=Date.now()) {
   const endTime = new Date(endValue).getTime();
   if (!Number.isFinite(endTime) || endTime <= now) return null;
   const remainingDays = Math.ceil((endTime - now) / 86400000);
-  if (remainingDays < 0 || remainingDays > 7) return null;
+  if (remainingDays < 0 || remainingDays > warningDays) return null;
   return { remainingDays, endValue, isTrial };
 }
 
@@ -332,6 +332,7 @@ export default function App() {
   const [maquis, setMaquis] = useState(null);
   const [isSuperAdmin, setIsSuperAdmin] = useState(false);
   const [adminMaquis, setAdminMaquis] = useState([]);
+  const [platformSettings, setPlatformSettings] = useState({subscription_warning_days:7});
   const [staff, setStaff] = useState(null);
   const [staffMembers, setStaffMembers] = useState([]);
   const [staffInvitations, setStaffInvitations] = useState([]);
@@ -398,6 +399,13 @@ export default function App() {
       const uid = session.user.id;
       const adminCheck = await supabase.rpc("is_super_admin");
       if (adminCheck.error) throw adminCheck.error;
+      const {data: platformSettingsRow, error: platformSettingsError} = await supabase
+        .from("platform_settings")
+        .select("subscription_warning_days")
+        .eq("id", true)
+        .maybeSingle();
+      if (platformSettingsError) throw platformSettingsError;
+      setPlatformSettings({subscription_warning_days:platformSettingsRow?.subscription_warning_days ?? 7});
       if (adminCheck.data === true) {
         // Afficher immédiatement l'espace admin après validation du rôle.
         // Le chargement de la liste des maquis ne doit pas bloquer l'accès au panneau.
@@ -641,14 +649,9 @@ export default function App() {
   }
   async function signOut() { await supabase.auth.signOut(); setPage("overview"); setIsSuperAdmin(false); setAdminMaquis([]); }
 
-  async function updateAdminMaquis(maquisId, status, paidUntil, manualSuspended) {
+  async function updateAdminMaquis(maquisId, changes) {
     try {
-      const endDateField = status==="trial" ? "trial_ends_at" : "paid_until";
-      const {error} = await supabase.from("maquis").update({
-        subscription_status:status,
-        [endDateField]:paidUntil || null,
-        manual_suspended:manualSuspended
-      }).eq("id",maquisId);
+      const {error} = await supabase.from("maquis").update(changes).eq("id",maquisId);
       if (error) throw error;
       const {data,error:readError} = await supabase
         .from("maquis")
@@ -660,6 +663,27 @@ export default function App() {
       return true;
     } catch(error) {
       notifyError(error, "Impossible de modifier cet abonnement.");
+      return false;
+    }
+  }
+
+  async function updatePlatformSettings(warningDays) {
+    if (!Number.isInteger(warningDays) || warningDays < 1 || warningDays > 365) {
+      notify("Choisis un délai compris entre 1 et 365 jours.");
+      return false;
+    }
+    try {
+      const {data,error} = await supabase.from("platform_settings")
+        .update({subscription_warning_days:warningDays,updated_by:session.user.id})
+        .eq("id",true)
+        .select("subscription_warning_days")
+        .single();
+      if (error) throw error;
+      setPlatformSettings({subscription_warning_days:data.subscription_warning_days});
+      notify("Paramètres de la plateforme enregistrés.");
+      return true;
+    } catch(error) {
+      notifyError(error,"Impossible d'enregistrer les paramètres de la plateforme.");
       return false;
     }
   }
@@ -850,12 +874,12 @@ export default function App() {
   }
   if (authLoading) return <div className="splash"><div className="splash-logo"><Utensils/></div><b>TBVJMT GESTION</b><span>Chargement de votre espace…</span></div>;
   if (!session) return <AuthScreen/>;
-  if (isSuperAdmin) return <SuperAdminPanel maquisList={adminMaquis} onUpdate={updateAdminMaquis} onSignOut={signOut} />;
+  if (isSuperAdmin) return <SuperAdminPanel maquisList={adminMaquis} platformSettings={platformSettings} onUpdate={updateAdminMaquis} onSaveSettings={updatePlatformSettings} onSignOut={signOut} />;
   if (!maquis) return <div className="splash"><div className="loader"/><b>Préparation de votre espace</b><span>{loading?"Chargement des données…":"Vérification du compte…"}</span><button className="btn outline" onClick={signOut}>Se déconnecter</button></div>;
 
   const title = page==="settings" ? "Paramètres" : (nav.find(n=>n.id===page)?.label || "Vue d'ensemble");
   const subscriptionExpired = maquis.manual_suspended || (maquis.subscription_status==="trial" && new Date(maquis.trial_ends_at)<new Date()) || (maquis.subscription_status==="active" && maquis.paid_until && new Date(maquis.paid_until)<new Date());
-  const subscriptionReminder = getSubscriptionReminder(maquis);
+  const subscriptionReminder = getSubscriptionReminder(maquis, platformSettings.subscription_warning_days);
 
   return <div className="app-shell">
     <PwaInstallPrompt/>
@@ -971,31 +995,54 @@ export default function App() {
 }
 
 
-function SuperAdminPanel({maquisList,onUpdate,onSignOut}) {
+function SuperAdminPanel({maquisList,platformSettings,onUpdate,onSaveSettings,onSignOut}) {
   const [search,setSearch] = useState("");
   const [filter,setFilter] = useState("all");
   const [busyId,setBusyId] = useState("");
+  const [warningDays,setWarningDays] = useState(String(platformSettings.subscription_warning_days ?? 7));
+  const [savingSettings,setSavingSettings] = useState(false);
+  useEffect(()=>setWarningDays(String(platformSettings.subscription_warning_days ?? 7)),[platformSettings.subscription_warning_days]);
   const filtered = maquisList.filter(item => {
     const term = search.trim().toLowerCase();
     const matchesText = !term || [item.business_name,item.owner_name,item.phone,item.address].some(value => String(value||"").toLowerCase().includes(term));
     const matchesStatus = filter==="all" || (filter==="suspended" ? item.manual_suspended || item.subscription_status==="suspended" : item.subscription_status===filter);
     return matchesText && matchesStatus;
   });
-  const active = maquisList.filter(item => item.subscription_status==="active" && !item.manual_suspended).length;
-  const trials = maquisList.filter(item => item.subscription_status==="trial" && !item.manual_suspended && new Date(item.trial_ends_at)>=new Date()).length;
-  const suspended = maquisList.filter(item => item.manual_suspended || item.subscription_status==="suspended" || (item.subscription_status==="trial" && new Date(item.trial_ends_at)<new Date()) || (item.subscription_status==="active" && item.paid_until && new Date(item.paid_until)<new Date())).length;
-  const statusLabel = item => item.manual_suspended || item.subscription_status==="suspended" ? "Suspendu" : item.subscription_status==="trial" ? (new Date(item.trial_ends_at)<new Date()?"Essai expiré":"Période d’essai") : "Actif";
+  const now = Date.now();
+  const isAutomaticallyExpired = item => item.subscription_status==="trial"
+    ? !item.trial_ends_at || new Date(item.trial_ends_at).getTime() <= now
+    : item.subscription_status==="active" && !!item.paid_until && new Date(item.paid_until).getTime() <= now;
+  const active = maquisList.filter(item => item.subscription_status==="active" && !item.manual_suspended && !isAutomaticallyExpired(item)).length;
+  const trials = maquisList.filter(item => item.subscription_status==="trial" && !item.manual_suspended && !isAutomaticallyExpired(item)).length;
+  const suspended = maquisList.filter(item => item.manual_suspended || item.subscription_status==="suspended" || isAutomaticallyExpired(item)).length;
+  const statusLabel = item => item.manual_suspended ? "Désactivé manuellement"
+    : item.subscription_status==="suspended" ? "Suspendu"
+    : isAutomaticallyExpired(item) ? (item.subscription_status==="trial" ? "Essai expiré" : "Abonnement expiré")
+    : item.subscription_status==="trial" ? "Période d’essai" : "Actif";
   const dateInput = value => value ? new Date(value).toISOString().slice(0,10) : "";
   async function toggle(item) {
-    const suspend = !(item.manual_suspended || item.subscription_status==="suspended");
+    const changes = item.manual_suspended
+      ? {manual_suspended:false}
+      : item.subscription_status==="suspended"
+        ? {subscription_status:item.trial_ends_at && new Date(item.trial_ends_at).getTime()>now ? "trial" : "active",manual_suspended:false}
+        : {manual_suspended:true};
     setBusyId(item.id);
-    await onUpdate(item.id, suspend ? "suspended" : "active", item.paid_until, suspend);
+    await onUpdate(item.id, changes);
     setBusyId("");
   }
   async function updateEndDate(item,value) {
     setBusyId(item.id);
-    await onUpdate(item.id, item.subscription_status, value ? new Date(value+"T23:59:59").toISOString() : null, item.manual_suspended);
+    const field=item.subscription_status==="trial"?"trial_ends_at":"paid_until";
+    await onUpdate(item.id, {[field]:value ? new Date(value+"T23:59:59").toISOString() : null});
     setBusyId("");
+  }
+  async function saveSettings(e) {
+    e.preventDefault();
+    const value=Number(warningDays);
+    if(!Number.isInteger(value)||value<1||value>365) return;
+    setSavingSettings(true);
+    await onSaveSettings(value);
+    setSavingSettings(false);
   }
   return <div className="admin-shell">
     <header className="admin-topbar">
@@ -1010,6 +1057,13 @@ function SuperAdminPanel({maquisList,onUpdate,onSignOut}) {
         <div className="stat-card"><div className="stat-icon blue"><Clock3 size={18}/></div><span className="stat-label">Périodes d’essai</span><strong>{trials}</strong><small>Essais encore valides</small></div>
         <div className="stat-card"><div className="stat-icon red"><Activity size={18}/></div><span className="stat-label">Accès suspendus / expirés</span><strong>{suspended}</strong><small>À vérifier ou régulariser</small></div>
       </div>
+      <section className="section-card admin-list-card admin-platform-settings">
+        <div className="section-head"><div><h2>Paramètres de la plateforme</h2><p>Réglez ici les règles générales. Cette rubrique pourra accueillir d'autres réglages à l'avenir.</p></div><span className="soft-badge">Réglages généraux</span></div>
+        <form className="settings-form" onSubmit={saveSettings}>
+          <Field label="Prévenir avant la fin de l'abonnement (jours)" type="number" min="1" max="365" value={warningDays} onChange={setWarningDays} required hint="Le propriétaire et les employés verront un avertissement pendant cette période. Valeur actuelle : "+platformSettings.subscription_warning_days+" jour(s)."/>
+          <div className="settings-actions"><button className="btn primary" disabled={savingSettings}>{savingSettings?"Enregistrement…":"Enregistrer les paramètres"}</button></div>
+        </form>
+      </section>
       <section className="section-card admin-list-card">
         <div className="section-head"><div><h2>Maquis enregistrés</h2><p>Les informations sont chargées directement depuis Supabase.</p></div><span className="soft-badge">{filtered.length} résultat(s)</span></div>
         <div className="admin-toolbar">
@@ -1020,7 +1074,7 @@ function SuperAdminPanel({maquisList,onUpdate,onSignOut}) {
           <div className="admin-maquis-list">{filtered.map(item=><article className="admin-maquis-row" key={item.id}>
             <div className="admin-maquis-main"><div className="business-avatar">{item.business_name?.slice(0,1)?.toUpperCase()||"M"}</div><div><b>{item.business_name}</b><small>{item.owner_name||"Propriétaire non renseigné"} · Inscrit le {dateLabel(item.created_at)}</small><small>{item.phone||"Téléphone non renseigné"}{item.address?" · "+item.address:""}</small></div></div>
             <div className="admin-maquis-status"><span className={"active-pill "+(statusLabel(item)==="Actif"?"on":statusLabel(item)==="Période d’essai"?"on":"off")}>{statusLabel(item)}</span><small>{item.subscription_status==="trial"?"Fin d’essai : "+dateLabel(item.trial_ends_at):item.paid_until?"Payé jusqu’au : "+dateLabel(item.paid_until):"Aucune échéance de paiement"}</small></div>
-            <div className="admin-maquis-actions"><label className="field"><span>{item.subscription_status==="trial"?"Fin de période d’essai":"Fin d’abonnement"}</span><input type="date" defaultValue={dateInput(item.subscription_status==="trial"?item.trial_ends_at:item.paid_until)} onChange={e=>{item._nextPaidUntil=e.target.value;}}/></label><button className="btn outline" disabled={busyId===item.id} onClick={()=>updateEndDate(item,item._nextPaidUntil ?? dateInput(item.paid_until))}>{busyId===item.id?"Enregistrement…":"Enregistrer la date"}</button><button className={"btn "+(item.manual_suspended||item.subscription_status==="suspended"?"primary":"outline")} disabled={busyId===item.id} onClick={()=>toggle(item)}>{item.manual_suspended||item.subscription_status==="suspended"?"Réactiver l’accès":"Suspendre l’accès"}</button></div>
+            <div className="admin-maquis-actions"><label className="field"><span>{item.subscription_status==="trial"?"Fin de période d’essai":"Fin d’abonnement"}</span><input type="date" defaultValue={dateInput(item.subscription_status==="trial"?item.trial_ends_at:item.paid_until)} onChange={e=>{item._nextPaidUntil=e.target.value;}}/></label><button className="btn outline" disabled={busyId===item.id} onClick={()=>updateEndDate(item,item._nextPaidUntil ?? dateInput(item.paid_until))}>{busyId===item.id?"Enregistrement…":"Enregistrer la date"}</button><button className={"btn "+(item.manual_suspended||item.subscription_status==="suspended"?"primary":"outline")} disabled={busyId===item.id} onClick={()=>toggle(item)}>{item.manual_suspended||item.subscription_status==="suspended"?"Réactiver manuellement":"Désactiver manuellement"}</button></div>
           </article>)}</div>}
       </section>
       <footer className="footer"><span>© {new Date().getFullYear()} TBVJMT GESTION</span><span>Administration sécurisée</span></footer>
