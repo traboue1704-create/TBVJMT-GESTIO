@@ -24,13 +24,28 @@
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
-        "@type": "WebApplication",
-        "name": "TBVJMT GESTION",
-        "applicationCategory": "BusinessApplication",
-        "operatingSystem": "Web",
-        "inLanguage": "fr",
-        "url": "https://tbvjmt-gestion.web.app/",
-        "description": "Logiciel de gestion de maquis pour suivre les boissons, les stocks, les ventes, les commandes, les dépenses et les fournisseurs."
+        "@graph": [
+          {
+            "@type": "Organization",
+            "@id": "https://tbvjmt-gestion.web.app/#organization",
+            "name": "TBVJMT GESTION",
+            "url": "https://tbvjmt-gestion.web.app/",
+            "logo": "https://tbvjmt-gestion.web.app/icons/icon-192-v2.png"
+          },
+          {
+            "@type": "WebApplication",
+            "@id": "https://tbvjmt-gestion.web.app/#application",
+            "name": "TBVJMT GESTION",
+            "applicationCategory": "BusinessApplication",
+            "operatingSystem": "Web",
+            "inLanguage": "fr",
+            "url": "https://tbvjmt-gestion.web.app/",
+            "description": "Logiciel de gestion de maquis pour suivre les boissons, les stocks, les ventes, les commandes, les dépenses et les fournisseurs.",
+            "publisher": {
+              "@id": "https://tbvjmt-gestion.web.app/#organization"
+            }
+          }
+        ]
       }
     </script>
   </head>
