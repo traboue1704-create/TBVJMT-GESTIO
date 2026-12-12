@@ -1,11 +1,8 @@
 name: Importer le projet depuis l'archive
 
+# Importing an archive writes extracted source files back to the repository.
+# Keep this operation manual so an ordinary push cannot trigger a privileged write workflow.
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'NewTBVJMT_GESTION_source_v2-1.zip'
-      - '.github/workflows/importer-projet.yml'
   workflow_dispatch:
 
 permissions:
